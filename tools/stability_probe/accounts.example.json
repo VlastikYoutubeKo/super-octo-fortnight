@@ -1,0 +1,4 @@
+{
+  "ts4k": {"hosts": ["line.example-a.top", "line.example-b.xyz"], "user": "USERNAME", "pass": "PASSWORD"},
+  "mega": {"hosts": ["host.example.com"], "user": "USERNAME", "pass": "PASSWORD"}
+}

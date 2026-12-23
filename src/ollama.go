@@ -115,12 +115,12 @@ func callOllamaModel(apiUrl, apiKey, model, prompt string) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
 		return "", fmt.Errorf("ollama API error (status %d): %s", resp.StatusCode, truncateStr(string(bodyBytes), 200))
 	}
 
 	var result map[string]interface{}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result); err != nil {
 		return "", err
 	}
 

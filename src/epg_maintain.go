@@ -190,7 +190,8 @@ func fetchOwnPlaylist(rawURL string) map[string]string {
 	if err != nil {
 		return nil
 	}
-	if strings.Contains(u.Path, "/api/playlist/") {
+	proxyPlaylist := strings.Contains(u.Path, "/api/playlist/")
+	if proxyPlaylist {
 		u.Scheme = "http"
 		u.Host = fmt.Sprintf("127.0.0.1:%d", APIPort)
 	}
@@ -199,6 +200,9 @@ func fetchOwnPlaylist(rawURL string) map[string]string {
 		return nil
 	}
 	req.Header.Set("User-Agent", "epg-maintenance")
+	if proxyPlaylist {
+		req.Header.Set("Authorization", "Bearer "+apiToken)
+	}
 	client := &http.Client{Timeout: 300 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

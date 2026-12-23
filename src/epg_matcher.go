@@ -9,23 +9,71 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
+const maxEPGDocumentBytes = 64 << 20
+
+func validateEPGURL(raw string) error {
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return fmt.Errorf("URL must be an absolute HTTP(S) URL without embedded credentials")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("only HTTP and HTTPS are supported")
+	}
+	return nil
+}
+
+func getEPGURL(raw string) (*http.Response, error) {
+	if err := validateEPGURL(raw); err != nil {
+		return nil, err
+	}
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+				return fmt.Errorf("too many or unsupported EPG redirects")
+			}
+			return nil
+		},
+	}
+	return client.Get(raw)
+}
+
+func readEPGBody(reader io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, maxEPGDocumentBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEPGDocumentBytes {
+		return nil, fmt.Errorf("EPG document exceeds %d bytes", maxEPGDocumentBytes)
+	}
+	return data, nil
+}
+
 // FetchEPGChannelIDs downloads EPG channels. Supports .xml, .xml.gz, .txt, or a directory URL (ends with /) to scrape all .txt files.
 func FetchEPGChannelIDs(epgUrl string) (map[string]string, error) {
-	if strings.HasSuffix(epgUrl, "/") {
+	u, err := url.Parse(epgUrl)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateEPGURL(epgUrl); err != nil {
+		return nil, err
+	}
+	if strings.HasSuffix(u.Path, "/") {
 		return fetchAllTxtFromDirectory(epgUrl)
 	}
-	if strings.HasSuffix(epgUrl, ".txt") {
+	if strings.HasSuffix(strings.ToLower(u.Path), ".txt") {
 		return fetchTxtEPG(epgUrl)
 	}
 	return fetchXmlEPG(epgUrl)
 }
 
 func fetchTxtEPG(url string) (map[string]string, error) {
-	resp, err := http.Get(url)
+	resp, err := getEPGURL(url)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +81,7 @@ func fetchTxtEPG(url string) (map[string]string, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := readEPGBody(resp.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -49,12 +97,12 @@ func fetchTxtEPG(url string) (map[string]string, error) {
 }
 
 func fetchAllTxtFromDirectory(dirUrl string) (map[string]string, error) {
-	resp, err := http.Get(dirUrl)
+	resp, err := getEPGURL(dirUrl)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, err := readEPGBody(resp.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -64,13 +112,17 @@ func fetchAllTxtFromDirectory(dirUrl string) (map[string]string, error) {
 
 	// simple manual parsing for href="...txt"
 	parts := strings.Split(html, `href="`)
-	for i := 1; i < len(parts); i++ {
+	base, _ := url.Parse(dirUrl)
+	for i := 1; i < len(parts) && i <= 100; i++ {
 		endIdx := strings.Index(parts[i], `"`)
 		if endIdx != -1 {
 			link := parts[i][:endIdx]
 			if strings.HasSuffix(link, ".txt") {
-				// download this txt
-				txtMap, err := fetchTxtEPG(dirUrl + link)
+				resolved, err := base.Parse(link)
+				if err != nil || !strings.EqualFold(resolved.Host, base.Host) || (resolved.Scheme != "http" && resolved.Scheme != "https") {
+					continue
+				}
+				txtMap, err := fetchTxtEPG(resolved.String())
 				if err == nil {
 					for k, v := range txtMap {
 						channels[k] = v
@@ -83,7 +135,7 @@ func fetchAllTxtFromDirectory(dirUrl string) (map[string]string, error) {
 }
 
 func fetchXmlEPG(epgUrl string) (map[string]string, error) {
-	resp, err := http.Get(epgUrl)
+	resp, err := getEPGURL(epgUrl)
 	if err != nil {
 		return nil, err
 	}
@@ -93,14 +145,15 @@ func fetchXmlEPG(epgUrl string) (map[string]string, error) {
 		return nil, fmt.Errorf("failed to fetch EPG: HTTP %d", resp.StatusCode)
 	}
 
-	var reader io.Reader = resp.Body
-	if strings.HasSuffix(epgUrl, ".gz") {
-		gz, err := gzip.NewReader(resp.Body)
+	limitedBody := io.LimitReader(resp.Body, maxEPGDocumentBytes+1)
+	var reader io.Reader = limitedBody
+	if parsed, err := url.Parse(epgUrl); err == nil && strings.HasSuffix(strings.ToLower(parsed.Path), ".gz") {
+		gz, err := gzip.NewReader(limitedBody)
 		if err != nil {
 			return nil, err
 		}
 		defer gz.Close()
-		reader = gz
+		reader = io.LimitReader(gz, maxEPGDocumentBytes+1)
 	}
 
 	decoder := xml.NewDecoder(reader)
@@ -109,7 +162,10 @@ func fetchXmlEPG(epgUrl string) (map[string]string, error) {
 	for {
 		token, err := decoder.Token()
 		if err != nil {
-			break
+			if err == io.EOF {
+				return channels, nil
+			}
+			return nil, err
 		}
 
 		switch se := token.(type) {
@@ -130,7 +186,6 @@ func fetchXmlEPG(epgUrl string) (map[string]string, error) {
 		}
 	}
 
-	return channels, nil
 }
 
 func FetchTVHeadendEPGChannels() (map[string]string, error) {
@@ -171,7 +226,7 @@ func FetchTVHeadendEPGChannels() (map[string]string, error) {
 		} `json:"entries"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result); err != nil {
 		return nil, err
 	}
 
@@ -273,6 +328,7 @@ Channels to match:
 
 	var responseText string
 	var lastErr error
+	client := &http.Client{Timeout: 90 * time.Second}
 
 	for _, apiKey := range apiKeys {
 		if apiKey == "" {
@@ -287,7 +343,7 @@ Channels to match:
 		}
 
 		url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=%s", apiKey)
-		resp, err := http.Post(url, "application/json", bytes.NewBuffer(jsonData))
+		resp, err := client.Post(url, "application/json", bytes.NewBuffer(jsonData))
 		if err != nil {
 			lastErr = err
 			log.Printf("Gemini API request failed for key %s: %v", keyPreview, err)
@@ -295,7 +351,7 @@ Channels to match:
 		}
 
 		if resp.StatusCode != 200 {
-			bodyBytes, _ := io.ReadAll(resp.Body)
+			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
 			resp.Body.Close()
 			lastErr = fmt.Errorf("gemini API error (status %d): %s", resp.StatusCode, string(bodyBytes))
 			log.Printf("Gemini API error for key %s: %v", keyPreview, lastErr)
@@ -303,7 +359,7 @@ Channels to match:
 		}
 
 		var geminiResp GeminiResponse
-		if err := json.NewDecoder(resp.Body).Decode(&geminiResp); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&geminiResp); err != nil {
 			resp.Body.Close()
 			lastErr = err
 			continue

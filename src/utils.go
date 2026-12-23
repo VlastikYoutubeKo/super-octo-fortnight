@@ -63,10 +63,17 @@ func CleanChannelNameForM3U(name string, stripPrefix bool) string {
 
 	// Standardize or Strip Country/Category prefixes
 	// Matches 2-3 letters at start, followed by combinations of spaces, dashes, or colons
-	// Example: "PL-", "PL: ", "CZ - ", "UK:"
-	rePrefix := regexp.MustCompile(`^([A-Za-z]{2,3})\s*[:-]\s*`)
+	// Example: "PL-", "PL: ", "CZ - ", "UK:", "PL| " (the pipe style used since the late-2026 relaunch)
+	// Pipe-style country/provider tags ("PL| ", "DSTV| ", "UK-CA| ") can be up to 6 letters long.
+	rePipePrefix := regexp.MustCompile(`^[A-Za-z]{2,6}(?:-[A-Za-z]{2,6})?\s*\|\s*`)
+	rePrefix := regexp.MustCompile(`^([A-Za-z]{2,3})\s*[:|-]\s*`)
 	if stripPrefix {
-		clean = rePrefix.ReplaceAllString(clean, "")
+		// Strip exactly one prefix: a second pass would eat the start of "CT :D/ART".
+		if loc := rePipePrefix.FindStringIndex(clean); loc != nil {
+			clean = clean[loc[1]:]
+		} else {
+			clean = rePrefix.ReplaceAllString(clean, "")
+		}
 	} else {
 		clean = rePrefix.ReplaceAllString(clean, "$1 - ")
 	}

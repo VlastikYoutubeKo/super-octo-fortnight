@@ -31,6 +31,42 @@ go build -o ../proxy_server *.go
 - **Proxy Stream Video:** `http://localhost:9000`
 - **REST API & Web UI:** `http://localhost:9005`
 
+### API and stream access
+
+On first start the server creates a random 256-bit API token in `tvh_api_token`
+beside the executable, with owner-only file permissions. The Web UI asks for this
+token. Keep the file private and out of backups or shared logs. You can instead set
+`TVH_API_TOKEN` to a secret of at least 32 characters.
+
+Without an IP/domain allowlist, both services bind to localhost. When
+`allowed_ips` or `allowed_domains` is configured, both bind to all interfaces by
+default so a remote TVHeadend can connect. Stream requests and remote playlist
+downloads are checked against that allowlist; forwarding headers are not trusted.
+Administrative API routes still require the bearer token. To override the bind
+addresses, set `TVH_API_LISTEN` and `TVH_PROXY_LISTEN`. Put the admin API behind a
+TLS reverse proxy before exposing it to untrusted networks.
+
+Administrative API routes require the bearer token. Playlist GETs are allowed
+from loopback and allowlisted TVHeadend hosts. Browser cross-origin access is
+disabled. Do not send the token over plain HTTP on an untrusted network; use HTTPS
+at a reverse proxy.
+
+### Panel path and password login
+The panel is served at a secret path, not at `/`. The path is generated on first
+start and stored in `ui_path` beside the executable (or set `TVH_UI_PATH`). `/`
+shows a generated decoy site.
+
+To log in with a password instead of the API token, create `ui_login.json` beside
+the executable (mode `600`) and restart:
+
+```bash
+python3 -c 'import getpass,hashlib,json,os
+s=os.urandom(16);n=200000;p=getpass.getpass()
+print(json.dumps({"iterations":n,"entries":[{"salt":s.hex(),"hash":hashlib.pbkdf2_hmac("sha256",p.encode(),s,n,32).hex()}]}))' > ui_login.json
+```
+
+Several entries may be listed; each password is valid on its own. Use HTTPS.
+
 ## 🛡️ Stream Proxies & Webshare API
 
 To hide your server's IP address from upstream IPTV providers, you can enable **Stream Proxies**.

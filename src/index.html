@@ -3,809 +3,783 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stream Proxy Manager</title>
+<title>Stream Proxy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 :root {
-  --bg-base: #0f172a;
-  --bg-card: #1e293b;
-  --bg-hover: #334155;
-  --border: #334155;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --danger: #ef4444;
-  --danger-hover: #dc2626;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --radius: 12px;
-  --shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
-  --font: 'Inter', system-ui, -apple-system, sans-serif;
+  --page: #e8ecf0;
+  --panel: #f7f8fa;
+  --panel-2: #eef1f5;
+  --line: #d3d9e0;
+  --ink: #121c26;
+  --ink-2: #4b5967;
+  --ink-3: #75828f;
+  --link: #2450d9;
+  --link-ink: #ffffff;
+  --ok: #168a5c;
+  --ok-bg: #dcf1e8;
+  --warn: #b97a00;
+  --warn-bg: #f9ecc9;
+  --bad: #cb3b3b;
+  --bad-bg: #f9dede;
+  --slot-off: #cdd4dc;
+  --font: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --rail: 212px;
 }
-* { margin:0; padding:0; box-sizing:border-box; }
-body { font-family:var(--font); background:var(--bg-base); color:var(--text-main); line-height:1.6; font-size: 14px; -webkit-font-smoothing: antialiased; }
-.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-header { padding: 30px 0; margin-bottom: 30px; display: flex; flex-direction: column; gap: 5px; }
-h1 { font-size: 28px; font-weight: 700; color: #fff; letter-spacing: -0.5px; }
-.subtitle { color: var(--text-muted); font-size: 14px; }
-.tabs { display: flex; gap: 10px; margin-bottom: 30px; overflow-x: auto; padding-bottom: 5px; }
-.tab { padding: 10px 20px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 30px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-muted); transition: all 0.2s ease; white-space: nowrap; }
-.tab:hover { color: var(--text-main); border-color: var(--accent); }
-.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); }
-.tab-content { display: none; animation: fadeIn 0.3s ease; }
-.tab-content.active { display: block; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 25px; margin-bottom: 20px; box-shadow: var(--shadow); }
-.card h3 { margin-bottom: 15px; font-size: 18px; font-weight: 600; color: #fff; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
-.stat { background: linear-gradient(145deg, var(--bg-card), #172033); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; align-items: flex-start; }
-.stat-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-weight: 600; }
-.stat-value { font-size: 32px; font-weight: 700; color: var(--accent); line-height: 1; }
-.stream { background: var(--bg-base); border-radius: 8px; padding: 15px; margin-bottom: 15px; border-left: 4px solid var(--accent); transition: transform 0.2s; }
-.stream:hover { transform: translateX(3px); }
-.stream-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.stream-title { font-weight: 600; font-family: monospace; font-size: 15px; color: #fff; background: #000; padding: 4px 8px; border-radius: 6px; }
-.stream-info { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; }
-.stream-url { font-family: monospace; font-size: 12px; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 6px; word-break: break-all; color: var(--text-main); }
-button { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
-button:hover { background: var(--accent-hover); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.secondary { background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border); }
-button.secondary:hover { background: #475569; border-color: #64748b; }
-button.danger { background: var(--danger); }
-button.danger:hover { background: var(--danger-hover); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
-.controls { display: flex; gap: 10px; margin-bottom: 25px; flex-wrap: wrap; }
-.empty { text-align: center; padding: 40px 20px; color: var(--text-muted); font-size: 14px; background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px dashed var(--border); }
-.provider { background: var(--bg-base); border-radius: 8px; padding: 15px; margin-bottom: 15px; border-left: 4px solid var(--success); }
-.provider-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; }
-.provider-name { font-weight: 600; font-size: 16px; color: #fff; margin-bottom: 4px; }
-.provider-url { font-size: 12px; color: var(--text-muted); font-family: monospace; }
-input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 12px; border: 1px solid var(--border); background: var(--bg-base); color: var(--text-main); border-radius: 6px; font-size: 14px; font-family: inherit; transition: border-color 0.2s; }
-input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
-label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 8px; font-weight: 500; }
-.form-group { margin-bottom: 20px; }
-.error { color: #fca5a5; font-size: 13px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 6px; padding: 12px; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
-.loading { text-align: center; padding: 50px; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 15px; }
-.loading::after { content: ""; width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.badge { display: inline-block; background: var(--bg-hover); color: var(--text-main); padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 8px; letter-spacing: 0.5px; }
-.badge.warning { background: rgba(245, 158, 11, 0.2); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.3); }
-.badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
-.modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s ease; }
-.modal.active { display: flex; opacity: 1; }
-.modal-content { background: var(--bg-card); padding: 30px; border-radius: var(--radius); border: 1px solid var(--border); max-width: 600px; width: 90%; max-height: 85vh; overflow-y: auto; transform: scale(0.95); transition: transform 0.3s ease; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7); }
-.modal.active .modal-content { transform: scale(1); }
-.modal-header { font-size: 20px; font-weight: 600; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid var(--border); color: #fff; }
-.modal-footer { display: flex; gap: 10px; justify-content: flex-end; padding-top: 20px; border-top: 1px solid var(--border); margin-top: 20px; }
-.url-list { margin: 15px 0; }
-.url-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
-.url-item input { flex: 1; margin-bottom: 0; }
-.cat-item { padding: 15px; background: var(--bg-base); border-radius: 8px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between; align-items: center; border: 1px solid transparent; }
-.cat-item:hover { background: var(--bg-hover); border-color: var(--border); transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2); }
-.stream-item { padding: 15px; border-radius: 8px; border-left: 3px solid var(--text-muted); margin-bottom: 10px; background: var(--bg-base); transition: all 0.2s; }
-.stream-item:hover { border-left-color: var(--accent); background: var(--bg-hover); }
-.stream-name { font-weight: 600; margin-bottom: 6px; color: #fff; font-size: 15px; }
-.stream-meta { font-size: 12px; color: var(--text-muted); font-family: monospace; }
-.back-btn { display: inline-flex; align-items: center; gap: 5px; }
-.epg-entry { margin-top: 12px; padding: 12px; background: rgba(0,0,0,0.2); border-left: 2px solid var(--accent); border-radius: 0 6px 6px 0; }
-.epg-title { font-size: 13px; color: #fff; font-weight: 600; margin-bottom: 4px; }
-.epg-desc { font-size: 12px; color: var(--text-muted); }
-.svg-icon { width: 16px; height: 16px; fill: currentColor; }
-.epg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.epg-table th { text-align: left; padding: 10px 12px; background: var(--bg-base); color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid var(--border); position: sticky; top: 0; }
-.epg-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.epg-table tr:hover td { background: rgba(59,130,246,0.05); }
-.epg-table input { background: transparent; border: 1px solid transparent; color: var(--text-main); padding: 6px 8px; border-radius: 4px; font-family: monospace; font-size: 12px; width: 100%; transition: border-color 0.2s; }
-.epg-table input:focus { border-color: var(--accent); background: var(--bg-base); outline: none; }
-.epg-filter { display: flex; gap: 10px; margin-bottom: 15px; align-items: center; }
-.epg-filter input { flex: 1; }
-.stat-row { display: grid; grid-template-columns: 1fr 80px 100px 140px; gap: 10px; padding: 12px 15px; background: var(--bg-base); border-radius: 8px; margin-bottom: 8px; align-items: center; border-left: 3px solid var(--accent); }
-.stat-row:hover { transform: translateX(3px); transition: transform 0.2s; }
-.stat-row .ch-name { font-weight: 600; color: #fff; font-size: 14px; }
-.stat-row .ch-views { text-align: center; color: var(--accent); font-weight: 700; font-size: 16px; }
-.stat-row .ch-time { text-align: right; color: var(--text-muted); font-size: 13px; }
-.stat-row .ch-last { text-align: right; color: var(--text-muted); font-size: 11px; }
-@media(max-width:768px) {
-  .stats { grid-template-columns: 1fr 1fr; }
-  .stream-header, .provider-header { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .controls { flex-direction: column; }
-  button { width: 100%; }
-  .stat-row { grid-template-columns: 1fr 60px; }
-  .stat-row .ch-time, .stat-row .ch-last { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e141b;
+    --panel: #161e27;
+    --panel-2: #1c2631;
+    --line: #2a3644;
+    --ink: #e7edf3;
+    --ink-2: #aab6c2;
+    --ink-3: #7d8a97;
+    --link: #6f94ff;
+    --link-ink: #0e141b;
+    --ok: #3fc58d;
+    --ok-bg: #12352a;
+    --warn: #e2a932;
+    --warn-bg: #3a2f10;
+    --bad: #ef6a6a;
+    --bad-bg: #3d1a1a;
+    --slot-off: #2f3b49;
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { background: var(--page); }
+body { font-family: var(--font); background: var(--page); color: var(--ink); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.shell { display: grid; grid-template-columns: var(--rail) 1fr; min-height: 100vh; }
+.rail { position: sticky; top: 0; align-self: start; height: 100vh; padding: 22px 14px; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 22px; }
+.brand { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; padding: 0 10px; }
+.brand small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); letter-spacing: 0; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav button { all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 10px; border-radius: 7px; color: var(--ink-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 500; }
+.nav button:hover { background: var(--panel-2); color: var(--ink); }
+.nav button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.nav button[aria-current="page"] { background: var(--ink); color: var(--panel); }
+.nav .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+.nav .dot.warn { background: var(--warn); }
+.rail-foot { margin-top: auto; padding: 0 10px; font-size: 12px; color: var(--ink-3); }
+
+main { padding: 28px 32px 60px; max-width: 1080px; width: 100%; }
+.page-head { margin-bottom: 22px; }
+.page-head h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; }
+.page-head p { color: var(--ink-2); margin-top: 4px; max-width: 64ch; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+.panel > h2 { font-size: 15px; font-weight: 650; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.panel > h2 .count { font-size: 12px; font-weight: 500; color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; align-items: center; }
+.toolbar .spacer { margin-left: auto; color: var(--ink-3); font-size: 13px; }
+
+button.btn { background: var(--link); color: var(--link-ink); border: 1px solid transparent; border-radius: 7px; padding: 7px 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+button.btn:hover { filter: brightness(1.08); }
+button.btn:disabled { opacity: .5; cursor: not-allowed; }
+button.btn.quiet { background: var(--panel); color: var(--ink); border-color: var(--line); }
+button.btn.quiet:hover { background: var(--panel-2); filter: none; }
+button.btn.stop { background: var(--bad); color: #fff; }
+button.btn.on { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+button.btn.small { padding: 4px 9px; font-size: 12px; }
+.ico { width: 15px; height: 15px; fill: currentColor; flex: none; }
+
+input[type=text], input[type=password], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); background: var(--page); border-radius: 7px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--link); outline-offset: 0; border-color: var(--link); }
+textarea { resize: vertical; }
+label { display: block; font-size: 13px; color: var(--ink-2); margin: 14px 0 5px; font-weight: 500; }
+.hint { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+
+/* verdict banner */
+.verdict { border-radius: 10px; padding: 16px 20px; margin-bottom: 18px; border: 1px solid var(--line); background: var(--panel); display: flex; gap: 14px; align-items: flex-start; }
+.verdict .mark { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--ok); }
+.verdict.warn { background: var(--warn-bg); border-color: var(--warn); }
+.verdict.warn .mark { background: var(--warn); }
+.verdict.bad { background: var(--bad-bg); border-color: var(--bad); }
+.verdict.bad .mark { background: var(--bad); }
+.verdict h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.3; }
+.verdict p { color: var(--ink-2); margin-top: 3px; }
+
+/* account rack: the memorable part */
+.rack { display: flex; flex-direction: column; }
+.acct { display: grid; grid-template-columns: minmax(170px, 1.2fr) minmax(150px, 1fr) minmax(190px, 1.3fr); gap: 8px 24px; padding: 14px 0; border-top: 1px solid var(--line); align-items: center; }
+.acct:first-child { border-top: none; padding-top: 2px; }
+.acct .who { min-width: 0; }
+.acct .name { font-weight: 650; overflow-wrap: anywhere; }
+.acct .meta { color: var(--ink-3); font-size: 12px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 20px; padding: 1px 9px; margin-top: 4px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.expired, .pill.error { background: var(--bad-bg); color: var(--bad); }
+.pill.banned, .pill.unknown { background: var(--warn-bg); color: var(--warn); }
+.slots { display: flex; gap: 4px; flex-wrap: wrap; }
+.slot { width: 22px; height: 12px; border-radius: 3px; background: var(--slot-off); }
+.slot.used { background: var(--link); }
+.slot.full { background: var(--warn); }
+.slots-cap { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
+.runway { height: 6px; border-radius: 3px; background: var(--slot-off); overflow: hidden; }
+.runway > i { display: block; height: 100%; background: var(--ok); }
+.runway.soon > i { background: var(--warn); }
+.runway.gone > i { background: var(--bad); }
+.runway-cap { font-size: 12px; color: var(--ink-3); margin-top: 5px; }
+.acct .why { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; }
+.kpi b { display: block; font-size: 21px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.2; }
+.kpi span { color: var(--ink-2); font-size: 12px; }
+
+.row { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: none; padding-top: 0; }
+.row .grow { min-width: 0; flex: 1; }
+.row .title { font-weight: 600; overflow-wrap: anywhere; }
+.row .sub { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.code-line { background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; margin-top: 5px; overflow-wrap: anywhere; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2); }
+.tag.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.tag.bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+
+.empty { padding: 26px 12px; text-align: center; color: var(--ink-3); border: 1px dashed var(--line); border-radius: 8px; }
+.notice { padding: 10px 12px; border-radius: 8px; background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); margin-bottom: 14px; }
+.loading { padding: 40px; text-align: center; color: var(--ink-3); }
+
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.grid th { text-align: left; padding: 7px 10px; color: var(--ink-3); font-weight: 500; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+table.grid td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+table.grid input { background: transparent; border-color: transparent; padding: 4px 7px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+table.grid input:focus { background: var(--page); }
+
+.modal { display: none; position: fixed; inset: 0; background: rgba(8, 14, 20, .55); z-index: 100; align-items: center; justify-content: center; }
+.modal.active { display: flex; }
+.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(620px, 92vw); max-height: 86vh; overflow-y: auto; padding: 22px; }
+.modal-box h2 { font-size: 18px; margin-bottom: 6px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.url-item { display: flex; gap: 6px; margin-bottom: 6px; }
+
+.cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; margin: 10px 0; }
+.cats label { margin: 0; display: flex; gap: 8px; align-items: center; padding: 7px 10px; background: var(--page); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; color: var(--ink); }
+
+@media (max-width: 820px) {
+  .shell { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 12px; border-right: none; border-bottom: 1px solid var(--line); gap: 10px; overflow-x: auto; }
+  .brand small, .rail-foot { display: none; }
+  .brand { padding: 0 6px 0 0; white-space: nowrap; }
+  .nav { flex-direction: row; }
+  .nav button { white-space: nowrap; }
+  main { padding: 18px 16px 50px; }
+  .acct { grid-template-columns: 1fr; }
+  .toolbar .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .runway > i { transition: width .5s ease; }
 }
 </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>Stream Proxy Manager</h1>
-    <div class="subtitle">Production IPTV proxy with Xtream Codes integration</div>
-  </header>
-  <div id="app"></div>
-</div>
-<div id="modal" class="modal"></div>
+<div id="app"></div>
+<div id="modal" class="modal" role="dialog" aria-modal="true"></div>
 
 <script>
 const API = window.location.protocol + '//' + window.location.host + '/api';
-let S = {
-  status: null, config: null, tab: 'dashboard', loading: true, error: null,
+let apiToken = '';
+const S = {
+  status: null, config: null, accounts: null, health: null, tab: 'overview', loading: true, error: null,
   provider: null, categories: null, category: null, streams: null, modal: null,
   perPage: 10, catPage: 0, showCats: false, epg: null, epgStream: null,
-  epgMapping: null, epgFilter: '', channelStats: null
+  epgMapping: null, epgFilter: '', channelStats: null, checking: false
 };
 
-// SVG Icons
-const icons = {
-  refresh: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
-  play: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
-  copy: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
-  tv: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>',
-  trash: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
-  edit: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
-  plus: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
-  download: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
-  back: '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>'
+const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const jsArg = v => h(JSON.stringify(String(v ?? '')).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'));
+// Upstream URLs carry the account password in the path; never show it.
+const maskUrl = u => String(u || '').replace(/(\/(?:live|movie|series)\/[^/]+\/)[^/]+(\/)/, '$1•••$2');
+
+const icon = {
+  refresh: '<svg class="ico" viewBox="0 0 24 24"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
+  play: '<svg class="ico" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+  copy: '<svg class="ico" viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>',
+  trash: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
+  edit: '<svg class="ico" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
+  plus: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
+  download: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
+  back: '<svg class="ico" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>',
+  check: '<svg class="ico" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>'
 };
 
-async function get(u) { const r = await fetch(API + u); return await r.json(); }
-async function post(u, d) { const r = await fetch(API + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); return await r.json(); }
-async function del(u) { const r = await fetch(API + u, { method: 'DELETE' }); return await r.json(); }
-
-function fmt(s) {
-  if (s < 60) return s + 's';
-  if (s < 3600) return Math.floor(s / 60) + 'm';
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h + 'h ' + (m ? m + 'm' : '');
+/* ---------- api ---------- */
+async function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (apiToken) headers.set('Authorization', 'Bearer ' + apiToken);
+  let r = await fetch(url, { ...options, headers });
+  if (r.status === 401) {
+    if (document.querySelector('meta[name="panel-session"]')) { location.reload(); throw new Error('Session expired, log in again'); }
+    const entered = prompt('Enter the proxy API token (file tvh_api_token next to proxy_server):');
+    if (!entered) throw new Error('API token required');
+    apiToken = entered.trim();
+    headers.set('Authorization', 'Bearer ' + apiToken);
+    r = await fetch(url, { ...options, headers });
+    if (r.status === 401) { apiToken = ''; throw new Error('Invalid API token'); }
+  }
+  return r;
 }
-function uptime(s) {
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  if (d > 0) return d + 'd ' + h + 'h';
-  if (h > 0) return h + 'h ' + m + 'm';
-  return m + 'm';
-}
-function dec(b) { try { return decodeURIComponent(escape(atob(b))); } catch(e) { try { return atob(b); } catch(e2) { return b; } } }
+const get = async u => (await apiFetch(API + u)).json();
+const post = async (u, d) => (await apiFetch(API + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })).json();
+const del = async u => (await apiFetch(API + u, { method: 'DELETE' })).json();
 
-function Stats() {
-  return `<div class="stats">
-    <div class="stat"><div class="stat-label">Streams</div><div class="stat-value">${S.status.total_streams}</div></div>
-    <div class="stat"><div class="stat-label">Clients</div><div class="stat-value">${S.status.total_clients}</div></div>
-    <div class="stat"><div class="stat-label">Uptime</div><div class="stat-value">${uptime(S.status.uptime)}</div></div>
-    <div class="stat" title="External Bypass Redirect"><div class="stat-label">Bypass</div><div class="stat-value" style="color: ${S.status.redirect_mode ? 'var(--success)' : 'var(--text-muted)'}">${S.status.redirect_mode ? 'Active' : 'Off'}</div></div>
-    <div class="stat" title="Internal TS to M3U8 Redirect"><div class="stat-label">TS→M3U8</div><div class="stat-value" style="color: ${S.status.internal_m3u8 ? 'var(--success)' : 'var(--text-muted)'}">${S.status.internal_m3u8 ? 'Active' : 'Off'}</div></div>
+/* ---------- formatting ---------- */
+function fmt(s) { if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm'; return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; }
+function uptime(s) { const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? d + 'd ' + hh + 'h' : hh ? hh + 'h ' + m + 'm' : m + 'm'; }
+function fmtDuration(s) { if (!s || s <= 0) return '0m'; const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return hh ? hh + 'h ' + m + 'm' : m + 'm'; }
+function timeAgo(iso) { if (!iso) return 'never'; const d = Math.floor((Date.now() - new Date(iso).getTime()) / 1000); if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + 'm ago'; if (d < 86400) return Math.floor(d / 3600) + 'h ago'; return Math.floor(d / 86400) + 'd ago'; }
+function agoUnix(t) { return t ? timeAgo(new Date(t * 1000).toISOString()) : 'never'; }
+function untilUnix(t) { const s = t - Math.floor(Date.now() / 1000); return s <= 0 ? 'soon' : 'in ' + fmt(s); }
+const dec = b => { try { return decodeURIComponent(escape(atob(b))); } catch (e) { try { return atob(b); } catch (e2) { return b; } } };
+
+/* ---------- accounts ---------- */
+const STATE_TEXT = { ok: 'Working', expired: 'Expired or paused', banned: 'Unknown, IP banned', error: 'Check failed', unknown: 'Not checked yet' };
+
+function accountProblems() {
+  const list = (S.accounts && S.accounts.accounts) || [];
+  return { list, bad: list.filter(a => a.state === 'expired' || a.state === 'error'), unsure: list.filter(a => a.state === 'banned' || a.state === 'unknown'), ok: list.filter(a => a.state === 'ok') };
+}
+
+function Verdict() {
+  const st = S.status, p = accountProblems();
+  const banned = Object.keys((S.accounts && S.accounts.banned_hosts) || {});
+  const fb = st.fallback_streams || 0;
+  let cls = '', head, body = [];
+  if (!S.accounts) { head = 'Proxy is running'; }
+  else if (p.bad.length) {
+    cls = 'bad';
+    head = p.bad.length === 1 ? '1 account is not working' : p.bad.length + ' accounts are not working';
+    body.push('Sources ' + p.bad.map(a => h(a.source || '?')).join(', ') + ' will fall back to the placeholder video until the account is replaced.');
+  } else if (p.unsure.length || banned.length) {
+    cls = 'warn';
+    head = banned.length ? 'A provider is blocking this server' : 'Some accounts have not been checked';
+    body.push(banned.length ? 'Panel requests to ' + banned.map(h).join(', ') + ' are paused to avoid a longer ban. Streams may still work.' : 'Waiting for the first account check.');
+  } else {
+    head = 'All accounts are working';
+  }
+  if (fb) { if (!cls) cls = 'warn'; body.push(fb + ' running stream' + (fb > 1 ? 's are' : ' is') + ' showing the fallback video.'); }
+  body.push(st.total_streams + ' stream' + (st.total_streams === 1 ? '' : 's') + ', ' + st.total_clients + ' client' + (st.total_clients === 1 ? '' : 's') + ', up ' + uptime(st.uptime) + '.');
+  return `<div class="verdict ${cls}" role="status"><span class="mark"></span><div><h1>${h(head)}</h1><p>${body.join(' ')}</p></div></div>`;
+}
+
+function AccountRow(a) {
+  const max = a.max_cons || 0, used = Math.min(a.active_cons || 0, max);
+  const slots = max ? Array.from({ length: max }, (_, i) => `<span class="slot ${i < used ? (used === max ? 'full' : 'used') : ''}"></span>`).join('') : '';
+  let runway = '';
+  if (a.exp_date) {
+    const days = Math.floor((a.exp_date * 1000 - Date.now()) / 86400000);
+    const pct = Math.max(0, Math.min(100, (days / 90) * 100));
+    const cls = days < 0 ? 'gone' : days < 7 ? 'soon' : '';
+    const when = new Date(a.exp_date * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    runway = `<div class="runway ${cls}" aria-hidden="true"><i style="width:${pct}%"></i></div>
+      <div class="runway-cap">${days < 0 ? 'Ended ' + h(when) : 'Ends ' + h(when) + ', ' + days + ' day' + (days === 1 ? '' : 's') + ' left'}</div>`;
+  } else {
+    runway = `<div class="runway-cap">${a.state === 'ok' ? 'No end date' : 'End date unknown'}</div>`;
+  }
+  return `<div class="acct">
+    <div class="who">
+      <div class="name">${h(a.username)}</div>
+      <div class="meta">Source ${h(a.source || '?')} · ${(a.domains || []).length} mirror${(a.domains || []).length === 1 ? '' : 's'}</div>
+      <span class="pill ${h(a.state)}">${h(STATE_TEXT[a.state] || a.state)}</span>
+    </div>
+    <div>
+      ${max ? `<div class="slots" role="img" aria-label="${used} of ${max} connections in use">${slots}</div><div class="slots-cap">${used} of ${max} connections in use</div>` : '<div class="slots-cap">Connections unknown</div>'}
+    </div>
+    <div>${runway}</div>
+    <div class="why">${a.detail ? h(a.detail) + '. ' : ''}${a.checked_at ? 'Checked ' + agoUnix(a.checked_at) + (a.checked_host ? ' via ' + h(a.checked_host) : '') + '.' : ''}${a.banned_until ? ' Retrying ' + untilUnix(a.banned_until) + '.' : ''}</div>
   </div>`;
 }
 
-function Stream(s) {
-  return `<div class="stream">
-    <div class="stream-header">
-      <div class="stream-title">${s.key}</div>
-      <button class="danger" onclick="kill('${s.key}')" title="Kill Stream">${icons.trash} Kill</button>
-    </div>
-    <div class="stream-info">
-      Clients: <strong style="color:#fff">${s.clients}</strong> &bull; 
-      Age: ${fmt(s.age)} &bull; 
-      Avg: <strong>${s.kbps || 0} Kbps</strong> &bull; 
-      Now: <strong style="color:var(--accent)">${(s.mbps || 0).toFixed(2)} Mbps</strong>
-      ${s.error ? ' <span class="badge danger">Error</span>' : ''}
-    </div>
-    <div class="stream-url">${s.url}</div>
-    ${s.error ? `<div class="error" style="margin-top:10px">${s.error}</div>` : ''}
-  </div>`;
+function AccountsPanel(withHead = true) {
+  const list = (S.accounts && S.accounts.accounts) || [];
+  return `<section class="panel">
+    ${withHead ? `<h2>Accounts <span class="count">${list.length}</span></h2>` : ''}
+    ${!S.accounts ? '<div class="loading">Loading accounts…</div>' : list.length === 0 ? '<div class="empty">No Xtream accounts found in config.json.</div>' :
+      `<div class="rack">${list.map(AccountRow).join('')}</div>`}
+  </section>`;
 }
 
-function Dashboard() {
+async function loadAccounts() {
+  try { S.accounts = await get('/accounts'); } catch (e) { /* keep old */ }
+  try { S.health = await get('/health'); } catch (e) { /* older proxy without /health */ }
+}
+async function checkAccounts() {
+  S.checking = true; render();
+  try {
+    const r = await apiFetch(API + '/accounts/check', { method: 'POST' });
+    if (r.status === 429) alert('Checked a moment ago. Wait a minute before checking again.');
+    else { setTimeout(async () => { await loadAccounts(); S.checking = false; render(); }, 20000); return; }
+  } catch (e) { alert(e.message); }
+  S.checking = false; render();
+}
+
+/* ---------- views ---------- */
+function Head(title, sub) { return `<div class="page-head"><h1>${h(title)}</h1>${sub ? `<p>${h(sub)}</p>` : ''}</div>`; }
+
+function Overview() {
   const st = S.status;
-  return `<div class="controls">
-    <button onclick="load()">${icons.refresh} Refresh Status</button>
-    <button class="${st.fallback_mode ? 'secondary' : 'danger'}" onclick="toggleFallback()">${st.fallback_mode ? 'Disable Fallback Mode' : 'Force Fallback Mode'}</button>
-    <button class="${st.redirect_mode ? 'success' : 'secondary'}" onclick="toggleRedirect()" title="Redirect clients directly to the upstream source (bypassing proxy)">${st.redirect_mode ? 'External Bypass: ON' : 'External Bypass: OFF'}</button>
-    <button class="${st.internal_m3u8 ? 'success' : 'secondary'}" onclick="toggleInternalM3u8()" title="Internally redirect .ts requests to .m3u8 variants before proxying">${st.internal_m3u8 ? 'Internal TS→M3U8: ON' : 'Internal TS→M3U8: OFF'}</button>
-    <button class="primary" onclick="cycleEngine()" title="Switch streaming engine (Pure HTTP, TSDuck, FFmpeg, GStreamer)">Engine: ${st.engine ? st.engine.toUpperCase() : 'HTTP'}</button>
+  const ws = st.webshare_stats;
+  return `${Verdict()}
+  <div class="toolbar">
+    <button class="btn ${st.fallback_mode ? 'stop' : 'quiet'}" onclick="toggleFallback()" title="Send every stream to the placeholder video">${st.fallback_mode ? 'Fallback is forced: turn off' : 'Force fallback'}</button>
+    <button class="btn ${st.use_proxies ? 'on' : 'quiet'}" onclick="toggleProxies()" title="Send upstream traffic through the Stream Proxies from Settings">Proxy rotation ${st.use_proxies ? 'on' : 'off'}</button>
+    <button class="btn quiet" onclick="cycleEngine()" title="Switch the streaming engine">Engine: ${h((st.engine || 'http').toUpperCase())}</button>
+    <button class="btn quiet" onclick="checkAccounts()" ${S.checking ? 'disabled' : ''}>${icon.refresh} ${S.checking ? 'Checking accounts…' : 'Check accounts now'}</button>
   </div>
-  <div id="dashboard-data">
-    ${DashboardData()}
-  </div>`;
+  ${AccountsPanel()}
+  <div id="live">${Live()}</div>
+  ${ws && ws.total_gb > 0 ? `<section class="panel"><h2>Proxy bandwidth, last 30 days</h2>
+    <div class="runway ${ws.used_gb / ws.total_gb > 0.8 ? 'gone' : ''}"><i style="width:${Math.min(100, ws.used_gb / ws.total_gb * 100)}%"></i></div>
+    <div class="runway-cap">${ws.used_gb.toFixed(2)} GB of ${ws.total_gb.toFixed(0)} GB used</div></section>` : ''}`;
 }
 
-function DashboardData() {
+function Live() {
   const st = S.status;
-  return `
-  ${Stats()}
-  ${st.webshare_stats && st.webshare_stats.total_gb > 0 ? `
-  <div class="card" style="margin-top:20px;">
-    <h3>Webshare Proxy Bandwidth (30 Days)</h3>
-    <div style="margin-top:10px; font-size:14px; color:var(--text-muted); display:flex; justify-content:space-between">
-      <span>${st.webshare_stats.used_gb.toFixed(2)} GB Used</span>
-      <span>${st.webshare_stats.total_gb.toFixed(0)} GB Total</span>
+  return `<div class="kpis">
+      <div class="kpi"><b>${st.total_streams}</b><span>Streams</span></div>
+      <div class="kpi"><b>${st.total_clients}</b><span>Clients</span></div>
+      <div class="kpi"><b>${st.fallback_streams || 0}</b><span>On fallback</span></div>
+      <div class="kpi"><b>${uptime(st.uptime)}</b><span>Uptime</span></div>
     </div>
-    <div style="margin-top:5px; height:8px; background:var(--bg-lighter); border-radius:4px; overflow:hidden">
-      <div style="height:100%; width:${Math.min(100, (st.webshare_stats.used_gb / st.webshare_stats.total_gb) * 100)}%; background:${(st.webshare_stats.used_gb / st.webshare_stats.total_gb) > 0.8 ? 'var(--danger)' : 'var(--accent)'}"></div>
+    ${st.cooldowns && st.cooldowns.length ? `<section class="panel"><h2>Cooldowns</h2>${st.cooldowns.map(c => `<div class="row"><code>${h(c.key)}</code><span class="tag warn">${Number(c.remaining) || 0}s left</span></div>`).join('')}</section>` : ''}
+    <section class="panel"><h2>Active streams <span class="count">${st.streams.length}</span></h2>
+      ${st.streams.length === 0 ? '<div class="empty">Nothing is playing. A stream appears here when TVHeadend or a player opens a channel.</div>' : st.streams.map(StreamRow).join('')}
+    </section>`;
+}
+
+function StreamRow(s) {
+  return `<div class="row">
+    <div class="grow">
+      <div class="title">${h(s.key)} ${s.on_fallback ? '<span class="tag warn">fallback video</span>' : ''} ${s.error ? '<span class="tag bad">error</span>' : ''}</div>
+      <div class="sub">${s.clients} client${s.clients === 1 ? '' : 's'} · running ${fmt(s.age)} · ${(s.mbps || 0).toFixed(2)} Mbps now, ${s.kbps || 0} kbps average${s.on_fallback && s.next_retry != null ? ' · retrying source in ' + s.next_retry + 's' : ''}</div>
+      <div class="code-line mono">${h(maskUrl(s.url))}</div>
+      ${s.error ? `<div class="notice" style="margin-top:8px">${h(s.error)}</div>` : ''}
     </div>
-  </div>` : ''}
-  ${st.cooldowns && st.cooldowns.length > 0 ? `<div class="card"><h3>Cooldowns</h3>${st.cooldowns.map(c => `<div style="margin-top:10px; font-family:monospace; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px;"><code>${c.key}</code> <span style="color:var(--warning); float:right">${c.remaining}s remaining</span></div>`).join('')}</div>` : ''}
-  <div class="card">
-    <h3 style="margin-bottom:15px; display:flex; align-items:center; gap:8px;">Active Streams <span class="badge">${st.streams.length}</span></h3>
-    ${st.streams.length === 0 ? '<div class="empty">No streams currently active. Clients need to request a stream first.</div>' : st.streams.map(Stream).join('')}
+    <button class="btn stop small" onclick="kill(${jsArg(s.key)})" title="Stop this stream">${icon.trash} Stop</button>
   </div>`;
 }
 
-function updateDashboardData() {
-  const el = document.getElementById('dashboard-data');
-  if (el) el.innerHTML = DashboardData();
+const KIND_TEXT = { http_403: 'refused (403)', http_404: 'not found (404)', http_458: 'too many connections (458)', http_456: 'line locked to another IP (456)', connect_error: 'could not connect', frozen: 'stream froze' };
+const VERDICT = { good: ['Stable', 'ok'], shaky: ['Shaky', 'banned'], bad: ['Unstable', 'expired'], not_enough_data: ['Not enough data yet', 'unknown'] };
+function dur(s) { s = Math.round(s || 0); if (s < 90) return s + ' s'; if (s < 5400) return Math.round(s / 60) + ' min'; return (s / 3600).toFixed(1) + ' h'; }
+
+function HealthPanel() {
+  const hh = S.health;
+  if (!hh) return '';
+  const list = hh.accounts || [];
+  return `<section class="panel"><h2>Stability, last ${hh.window_hours} hours</h2>
+    ${list.length === 0 ? '<div class="empty">Nothing measured yet. Every time a channel is opened, its result is recorded here.</div>' :
+      list.map(a => {
+        const v = VERDICT[a.verdict] || VERDICT.not_enough_data;
+        const fails = Object.entries(a.failures || {}).map(([k, n]) => n + '× ' + (KIND_TEXT[k] || k)).join(', ');
+        return `<div class="row"><div class="grow">
+          <div class="title">${h(a.account)} <span class="pill ${v[1]}">${v[0]}</span></div>
+          <div class="sub">${a.attempts} start${a.attempts === 1 ? '' : 's'}, ${a.ok} worked${fails ? ', failed: ' + h(fails) : ''}</div>
+          <div class="sub">${a.sessions} stream${a.sessions === 1 ? '' : 's'} broke on their own${a.sessions ? ' (' + a.short_sessions + ' within 2 minutes)' : ''}${a.median_session_s ? ', typical run ' + dur(a.median_session_s) : ''}${a.longest_session_s ? ', longest ' + dur(a.longest_session_s) : ''}</div>
+        </div></div>`;
+      }).join('')}
+    ${(hh.recent_failures || []).length ? `<h2 style="margin-top:16px">Latest failures</h2>` + hh.recent_failures.slice(0, 8).map(f =>
+      `<div class="row"><div class="grow"><div class="title">${h(f.channel)} <span class="tag bad">${h(KIND_TEXT[f.kind] || f.kind)}</span></div>
+      <div class="sub">${h(f.host)} · ${agoUnix(f.t)}</div></div></div>`).join('') : ''}
+  </section>`;
+}
+
+function AccountsView() {
+  const banned = (S.accounts && S.accounts.banned_hosts) || {};
+  const bh = Object.entries(banned);
+  return `${Head('Accounts', 'Each account is checked about every 30 minutes, one request per account, so the provider has no reason to ban this server.')}
+  <div class="toolbar">
+    <button class="btn" onclick="checkAccounts()" ${S.checking ? 'disabled' : ''}>${icon.refresh} ${S.checking ? 'Checking…' : 'Check now'}</button>
+  </div>
+  ${bh.length ? `<div class="notice">Paused after a ban: ${bh.map(([k, t]) => h(k) + ' (retry ' + untilUnix(t) + ')').join(', ')}. Panel requests to these hosts are held back automatically.</div>` : ''}
+  ${AccountsPanel(false)}
+  ${HealthPanel()}`;
 }
 
 function Sources() {
   const srcs = Object.entries(S.config.sources);
-  return `<div class="controls">
-    <button onclick="addSource()">${icons.plus} Add Custom Source</button>
-  </div>
-  <div class="card">
-    <h3 style="margin-bottom:15px">Configured Sources</h3>
-    ${srcs.length === 0 ? '<div class="empty">No custom sources defined in config.json</div>' : 
-    srcs.map(([id, urls]) => `<div class="stream">
-      <div class="stream-header">
-        <div class="stream-title">Source ID: ${id}</div>
-        <div style="display:flex; gap:8px;">
-          <button class="secondary" onclick="editSource('${id}')">${icons.edit} Edit</button> 
-          <button class="danger" onclick="delSource('${id}')">${icons.trash}</button>
-        </div>
+  return `${Head('Sources', 'A source is what a playlist channel points at. The proxy tries its URLs in order and uses the next one when a URL fails.')}
+  <div class="toolbar"><button class="btn" onclick="addSource()">${icon.plus} Add source</button></div>
+  <section class="panel">
+    ${srcs.length === 0 ? '<div class="empty">No sources yet. Add one with its stream URLs.</div>' :
+    srcs.map(([id, urls]) => `<div class="row">
+      <div class="grow">
+        <div class="title">Source ${h(id)} <span class="tag">${urls.length} URL${urls.length === 1 ? '' : 's'}</span></div>
+        ${urls.map((u, i) => `<div class="code-line mono">${i + 1}. ${h(maskUrl(u))}</div>`).join('')}
       </div>
-      <div class="stream-info">${urls.length} target URL(s) configured for failover</div>
-      ${urls.map((u, i) => `<div class="stream-url" style="margin-top:5px; opacity:0.9"><span style="color:var(--accent); font-weight:bold; margin-right:5px">${i + 1}.</span> ${u}</div>`).join('')}
+      <div style="display:flex;gap:6px">
+        <button class="btn quiet small" onclick="editSource(${jsArg(id)})">${icon.edit} Edit</button>
+        <button class="btn stop small" onclick="delSource(${jsArg(id)})" aria-label="Delete source ${h(id)}">${icon.trash}</button>
+      </div>
     </div>`).join('')}
-  </div>`;
+  </section>`;
 }
 
 function Xtream() {
   const pvs = Object.entries(S.config.xtream_providers || {});
-  
   if (S.provider) {
     const p = S.config.xtream_providers[S.provider];
-    const perPage = S.perPage || 10;
-    const page = S.catPage || 0;
+    const perPage = S.perPage || 10, page = S.catPage || 0;
     const totalPages = S.categories ? Math.ceil(S.categories.length / perPage) : 0;
-    const paginatedCats = S.categories ? S.categories.slice(page * perPage, (page + 1) * perPage) : [];
+    const cats = S.categories ? S.categories.slice(page * perPage, (page + 1) * perPage) : [];
     const showCats = !S.category || S.showCats;
-    
-    return `<div class="controls">
-      <button onclick="S.provider=null;S.categories=null;S.category=null;S.streams=null;S.showCats=false;S.catPage=0;render()" class="secondary back-btn">${icons.back} Back to Providers</button>
-      <button onclick="loadCats()">${icons.refresh} Refresh API</button>
+    return `${Head(p.name, p.url + ' · account ' + p.username + ' · source ' + (p.source_id || 'none'))}
+    <div class="toolbar">
+      <button class="btn quiet" onclick="S.provider=null;S.categories=null;S.category=null;S.streams=null;S.showCats=false;S.catPage=0;render()">${icon.back} All providers</button>
+      <button class="btn quiet" onclick="loadCats()">${icon.refresh} Reload</button>
     </div>
-    
-    <div class="card" style="border-left: 4px solid var(--success)">
-      <h3>${p.name}</h3>
-      <div class="provider-url">${p.url}</div>
-      <div style="margin-top:12px; font-size:13px; color: var(--text-muted); display:flex; gap:15px; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px;">
-        <span><strong>User:</strong> <span style="color:#fff">${p.username}</span></span>
-        <span><strong>Source ID:</strong> <span style="color:var(--accent); font-weight:bold">${p.source_id || 'N/A'}</span></span>
-      </div>
-    </div>
-    
-    ${showCats ? `<div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
-        <h3>Categories</h3>
-        <div style="display:flex; gap:10px; align-items:center">
-          <label style="margin:0; font-size:12px">Items per page:</label>
-          <select onchange="S.perPage=parseInt(this.value);S.catPage=0;render()" style="padding:6px 12px; border:1px solid var(--border); border-radius:6px; font-size:13px; width:auto; background:var(--bg-base)">
-            <option value="10" ${perPage === 10 ? 'selected' : ''}>10</option>
-            <option value="25" ${perPage === 25 ? 'selected' : ''}>25</option>
-            <option value="50" ${perPage === 50 ? 'selected' : ''}>50</option>
-            <option value="100" ${perPage === 100 ? 'selected' : ''}>100</option>
-          </select>
-        </div>
-      </div>
-      
-      ${!S.categories ? '<div class="loading">Loading Categories...</div>' : 
-        S.categories.length === 0 ? '<div class="empty">No categories found in this provider.</div>' : 
-        `${paginatedCats.map(c => `
-          <div class="cat-item" onclick="loadStreams('${c.id}', '${c.name.replace(/'/g, "\\'")}')">
-            <span style="font-weight:500; color:#fff">${c.name}</span>
-            <span style="color:var(--accent); font-weight:bold">→</span>
-          </div>`).join('')}
-          
-          ${totalPages > 1 ? `
-            <div style="display:flex; gap:8px; margin-top:20px; justify-content:center; flex-wrap:wrap">
-              ${page > 0 ? `<button class="secondary" onclick="S.catPage=${page - 1};render()">← Prev</button>` : ''}
-              ${Array.from({ length: Math.min(7, totalPages) }, (v, i) => {
-                let pNum = i;
-                if (totalPages > 7) {
-                  if (page > 3 && page < totalPages - 3) pNum = page - 3 + i;
-                  else if (page >= totalPages - 3) pNum = totalPages - 7 + i;
-                }
-                return `<button class="${pNum === page ? '' : 'secondary'}" onclick="S.catPage=${pNum};render()" style="padding:8px 12px">${pNum + 1}</button>`;
-              }).join('')}
-              ${page < totalPages - 1 ? `<button class="secondary" onclick="S.catPage=${page + 1};render()">Next →</button>` : ''}
-            </div>` : ''}
-        `
-      }
-    </div>` : ''}
-    
-    ${S.category ? `<div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:15px; padding-bottom:15px; border-bottom:1px solid var(--border);">
-        <h3 style="margin:0; color:var(--accent)">${S.category.name}</h3>
-        <div style="display:flex; gap:10px;">
-          ${!showCats ? `<button class="secondary" onclick="S.showCats=true;render()">${icons.back} Categories</button>` : ''}
-          <a href="${API}/xtream/providers/${S.provider}/category/${S.category.id}/playlist.m3u" target="_blank" download="playlist_${S.category.id}.m3u" style="display:inline-flex; align-items:center; gap:6px; background:var(--bg-hover); color:var(--text-main); border:none; padding:10px 16px; font-size:13px; font-weight:600; text-decoration:none; border-radius:6px; transition:all 0.2s" onmouseover="this.style.background='#475569'" onmouseout="this.style.background='var(--bg-hover)'">${icons.download} Download M3U</a>
-        </div>
-      </div>
-      
-      ${!S.streams ? '<div class="loading">Loading streams...</div>' : 
-        S.streams.length === 0 ? '<div class="empty">No streams found in this category.</div>' : 
+    ${showCats ? `<section class="panel"><h2>Categories
+        <select onchange="S.perPage=parseInt(this.value);S.catPage=0;render()" style="width:auto;margin-left:auto" aria-label="Items per page">
+          ${[10, 25, 50, 100].map(n => `<option value="${n}" ${perPage === n ? 'selected' : ''}>${n} per page</option>`).join('')}
+        </select></h2>
+      ${!S.categories ? '<div class="loading">Loading categories…</div>' : S.categories.length === 0 ? '<div class="empty">This provider has no categories.</div>' :
+        cats.map(c => `<div class="row" style="cursor:pointer" onclick="loadStreams(${jsArg(c.id)}, ${jsArg(c.name)})"><div class="title">${h(c.name)}</div><span class="sub">Open</span></div>`).join('') +
+        (totalPages > 1 ? `<div class="toolbar" style="margin:14px 0 0;justify-content:center">
+          ${page > 0 ? `<button class="btn quiet small" onclick="S.catPage=${page - 1};render()">Previous</button>` : ''}
+          <span class="sub">Page ${page + 1} of ${totalPages}</span>
+          ${page < totalPages - 1 ? `<button class="btn quiet small" onclick="S.catPage=${page + 1};render()">Next</button>` : ''}</div>` : '')}
+    </section>` : ''}
+    ${S.category ? `<section class="panel"><h2>${h(S.category.name)}
+        <span style="margin-left:auto;display:flex;gap:6px">
+          ${!showCats ? `<button class="btn quiet small" onclick="S.showCats=true;render()">${icon.back} Categories</button>` : ''}
+          <button class="btn small" onclick="downloadCategoryPlaylist()">${icon.download} Download M3U</button></span></h2>
+      ${!S.streams ? '<div class="loading">Loading streams…</div>' : S.streams.length === 0 ? '<div class="empty">No channels in this category.</div>' :
         S.streams.map(s => {
           const sid = s.stream_id || s.id;
-          const proxyUrl = window.location.protocol + "//" + window.location.hostname + ":9000/" + p.source_id + "/" + sid + ".ts";
-          const rawUrl = `${p.url}/live/${p.username}/${p.password}/${sid}.ts`;
-          
-          return `<div class="stream-item">
-            <div class="stream-name">${s.name}</div>
-            <div class="stream-meta">Stream ID: <span style="color:#fff">${sid}</span>${s.epg_channel_id ? ' &bull; EPG ID: <span style="color:#fff">' + s.epg_channel_id + '</span>' : ''}</div>
-            
-            <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap">
-              <button onclick="window.open('${proxyUrl}','_blank')">${icons.play} Play via Proxy</button>
-              <button onclick="copyUrl('${proxyUrl}', event)" class="secondary">${icons.copy} Copy Proxy Link</button>
-              
-              <button onclick="window.open('${rawUrl}','_blank')" class="secondary" style="opacity:0.8">${icons.play} Play Raw</button>
-              <button onclick="copyUrl('${rawUrl}', event)" class="secondary" style="opacity:0.8">${icons.copy} Copy Raw Link</button>
-              
-              ${s.stream_id ? `<button onclick="loadEPG('${s.stream_id}')" class="secondary" style="margin-left:auto; border:1px solid var(--border)">${icons.tv} View EPG</button>` : ''}
+          const proxyUrl = location.protocol + '//' + location.hostname + ':9000/' + p.source_id + '/' + sid + '.ts';
+          return `<div class="row"><div class="grow">
+            <div class="title">${h(s.name)}</div>
+            <div class="sub">Channel ${h(sid)}${s.epg_channel_id ? ' · guide id ' + h(s.epg_channel_id) : ''}</div>
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+              <button class="btn small" onclick="window.open(${jsArg(proxyUrl)},'_blank','noopener')">${icon.play} Play via proxy</button>
+              <button class="btn quiet small" onclick="copyUrl(${jsArg(proxyUrl)}, event)">${icon.copy} Copy proxy link</button>
+              ${s.stream_id ? `<button class="btn quiet small" onclick="loadEPG(${jsArg(s.stream_id)})">Guide</button>` : ''}
             </div>
-            
-            ${S.epg && S.epgStream == sid ? `
-              <div class="epg-entry">
-                <div style="font-weight:600; color:var(--text-main); margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.1)">Electronic Program Guide (Next 5)</div>
-                ${S.epg.epg_listings && S.epg.epg_listings.length > 0 ? 
-                  S.epg.epg_listings.slice(0, 5).map(e => `
-                    <div style="margin-bottom:12px;">
-                      <div class="epg-title"><span style="color:var(--accent); font-family:monospace; margin-right:8px">${e.start}</span> ${dec(e.title)}</div>
-                      ${e.description ? `<div class="epg-desc">${dec(e.description)}</div>` : ''}
-                    </div>
-                  `).join('') : '<div style="font-size:13px; color:var(--warning)">No EPG data available for this stream at this time.</div>'
-                }
-              </div>
-            ` : ''}
-          </div>`;
-        }).join('')
-      }
-    </div>` : ''}
-    `;
+            ${S.epg && S.epgStream == sid ? `<div class="code-line">${S.epg.epg_listings && S.epg.epg_listings.length ?
+              S.epg.epg_listings.slice(0, 5).map(e => `<div><b>${h(e.start)}</b> ${h(dec(e.title))}${e.description ? `<div class="sub">${h(dec(e.description))}</div>` : ''}</div>`).join('') : 'No guide data for this channel right now.'}</div>` : ''}
+          </div></div>`;
+        }).join('')}
+    </section>` : ''}`;
   }
-  
-  return `<div class="card">
-    <h3 style="margin-bottom:15px">Xtream API Providers</h3>
-    ${pvs.length === 0 ? '<div class="empty">No Xtream providers detected in config.json. Add one under "xtream_providers".</div>' : 
-    pvs.map(([id, p]) => `<div class="provider">
-      <div class="provider-header">
-        <div>
-          <div class="provider-name">${p.name}</div>
-          <div class="provider-url">${p.url}</div>
-          <div class="provider-url" style="color:var(--accent); font-size: 11px; margin-top: 5px; font-weight:bold;">Config ID: ${id}</div>
-        </div>
-        <button onclick="viewProvider('${id}')">Browse Contents →</button>
-      </div>
+  return `${Head('Providers', 'Browse what each provider mirror offers. Opening a provider sends a request to its panel.')}
+  <section class="panel">
+    ${pvs.length === 0 ? '<div class="empty">No Xtream providers were detected from your sources.</div>' :
+    pvs.map(([id, p]) => `<div class="row">
+      <div class="grow"><div class="title">${h(p.name)} <span class="tag">source ${h(p.source_id || '-')}</span></div>
+      <div class="sub">${h(p.username)} · ${h(p.url)}</div></div>
+      <button class="btn quiet small" onclick="viewProvider(${jsArg(id)})">Browse</button>
     </div>`).join('')}
-  </div>`;
+  </section>`;
 }
+
+function Playlist() {
+  const pvs = Object.entries(S.config.xtream_providers || {});
+  return `${Head('Playlist builder', 'Pick an account and categories, then download an M3U that points at this proxy.')}
+  <section class="panel">
+    <label for="pl-provider" style="margin-top:0">Account</label>
+    <select id="pl-provider" onchange="loadPlaylistCategories(this.value)">
+      <option value="">Choose an account</option>
+      ${pvs.map(([id, p]) => `<option value="${h(id)}">Source ${h(p.source_id)} · ${h(p.name)} (${h(p.username)})</option>`).join('')}
+    </select>
+    <div id="pl-cats" class="cats"></div>
+    <label for="pl-epg-url">Guide directory for automatic matching (optional)</label>
+    <input type="text" id="pl-epg-url" value="https://epgshare01.online/epgshare01/">
+    <div class="hint">Every .txt file in this directory is read, and channels without a guide id are matched by the AI.</div>
+    <div class="toolbar" style="margin:16px 0 0"><button class="btn" onclick="downloadBulkPlaylist()">${icon.download} Generate and download M3U</button></div>
+  </section>`;
+}
+
+async function loadPlaylistCategories(pid) {
+  const el = document.getElementById('pl-cats');
+  if (!pid) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="loading" style="grid-column:1/-1;padding:16px">Loading categories. A slow provider can take up to a minute.</div>';
+  try {
+    const r = await get('/xtream/providers/' + encodeURIComponent(pid) + '/categories?type=live');
+    const cats = (r.categories || []).sort((a, b) => a.name.localeCompare(b.name));
+    el.innerHTML = cats.length ? cats.map(c => `<label><input type="checkbox" class="pl-cat-check" value="${h(c.id)}"> ${h(c.name)}</label>`).join('') : '<div class="empty" style="grid-column:1/-1">No categories came back. The provider may be blocking requests right now.</div>';
+  } catch (e) { el.innerHTML = '<div class="notice" style="grid-column:1/-1">Could not load categories: ' + h(e.message) + '</div>'; }
+}
+
+async function downloadBulkPlaylist() {
+  const pid = document.getElementById('pl-provider').value;
+  if (!pid) { alert('Choose an account first.'); return; }
+  const checks = Array.from(document.querySelectorAll('.pl-cat-check:checked')).map(c => c.value);
+  if (!checks.length) { alert('Select at least one category.'); return; }
+  const epgUrl = document.getElementById('pl-epg-url').value.trim();
+  let url = API + '/playlist/bulk.m3u?provider=' + encodeURIComponent(pid) + '&categories=' + encodeURIComponent(checks.join(','));
+  if (epgUrl) { url += '&epg_url=' + encodeURIComponent(epgUrl); alert('Matching guides with the AI can take 10 to 30 seconds. The download starts when it is done.'); }
+  try { await downloadM3U(url, 'playlist_' + pid + '.m3u'); } catch (e) { alert(e.message); }
+}
+
+async function downloadM3U(url, filename) {
+  const r = await apiFetch(url);
+  if (!r.ok) throw new Error('Playlist download failed: HTTP ' + r.status);
+  const obj = URL.createObjectURL(await r.blob());
+  const a = document.createElement('a'); a.href = obj; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(obj), 1000);
+}
+async function downloadCategoryPlaylist() {
+  await downloadM3U(API + '/xtream/providers/' + encodeURIComponent(S.provider) + '/category/' + encodeURIComponent(S.category.id) + '/playlist.m3u',
+    'playlist_' + String(S.category.id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.m3u');
+}
+
+function Epg() {
+  return `${Head('AI guide matcher', 'Match raw channel names to guide ids (tvg-id). Results are saved to the mapping.')}
+  <section class="panel">
+    <label for="epg-url" style="margin-top:0">Guide file URL</label>
+    <input type="text" id="epg-url" value="https://epgshare01.online/epgshare01/epg_ripper_CZ1.xml.gz">
+    <label for="epg-channels">Channel names, one per line</label>
+    <textarea id="epg-channels" rows="10" placeholder="Nova Action HD&#10;Prima COOL FHD"></textarea>
+    <div class="toolbar" style="margin:14px 0 0"><button class="btn" onclick="matchEpg()" id="match-btn">Match with AI</button></div>
+    <div id="epg-result" class="mono" style="margin-top:14px;white-space:pre-wrap"></div>
+  </section>`;
+}
+async function matchEpg() {
+  const url = document.getElementById('epg-url').value.trim();
+  const ch = document.getElementById('epg-channels').value.split('\n').map(c => c.trim()).filter(Boolean);
+  if (!url || !ch.length) { alert('Enter a guide URL and at least one channel.'); return; }
+  const btn = document.getElementById('match-btn'), out = document.getElementById('epg-result');
+  btn.disabled = true; btn.textContent = 'Matching…'; out.textContent = 'Waiting for the AI…';
+  try {
+    const res = await post('/epg/match', { epg_url: url, channels: ch });
+    out.innerHTML = res.error ? '<span style="color:var(--bad)">' + h(res.error) + '</span>' : '<span style="color:var(--ok)">Saved ' + (Number(res.matched_count) || 0) + ' matches.</span>\n\n' + h(JSON.stringify(res.matches, null, 2));
+  } catch (e) { out.innerHTML = '<span style="color:var(--bad)">' + h(e.message) + '</span>'; }
+  btn.disabled = false; btn.textContent = 'Match with AI';
+}
+
+function EpgMapping() {
+  if (!S.epgMapping) return `${Head('Guide mapping')}<div class="loading">Loading mappings…</div>`;
+  const entries = Object.entries(S.epgMapping), total = entries.length;
+  const f = (S.epgFilter || '').toLowerCase();
+  const rows = (f ? entries.filter(([k, v]) => k.toLowerCase().includes(f) || v.toLowerCase().includes(f)) : entries).sort((a, b) => a[0].localeCompare(b[0]));
+  return `${Head('Guide mapping', 'Which guide id each channel name uses. Edits save when you leave the field.')}
+  <div class="toolbar">
+    <input type="text" placeholder="Filter by channel or guide id" value="${h(S.epgFilter || '')}" oninput="S.epgFilter=this.value;renderEpgTable()" style="max-width:340px" aria-label="Filter mappings">
+    <button class="btn quiet" onclick="loadEpgMapping()">${icon.refresh} Reload</button>
+    <button class="btn stop" onclick="if(confirm('Delete ALL guide mappings? This cannot be undone.')){clearEpgMapping()}">${icon.trash} Delete all</button>
+    <span class="spacer" id="epg-count">${rows.length} of ${total}</span>
+  </div>
+  <section class="panel"><div id="epg-mapping-table" style="max-height:68vh;overflow-y:auto">${EpgMappingTable(rows)}</div></section>`;
+}
+function EpgMappingTable(rows) {
+  if (!rows.length) return '<div class="empty">No mappings' + (S.epgFilter ? ' match this filter' : ' yet') + '.</div>';
+  return `<table class="grid"><thead><tr><th>Channel</th><th>Guide id</th><th style="width:60px"></th></tr></thead><tbody>
+    ${rows.map(([ch, id]) => `<tr><td>${h(ch)}</td>
+      <td><input value="${h(id)}" onchange="updateEpgMapping(${jsArg(ch)}, this.value)" aria-label="Guide id for ${h(ch)}"></td>
+      <td><button class="btn quiet small" onclick="deleteEpgMapping(${jsArg(ch)})" aria-label="Delete mapping for ${h(ch)}">${icon.trash}</button></td></tr>`).join('')}
+  </tbody></table>`;
+}
+function renderEpgTable() {
+  const el = document.getElementById('epg-mapping-table'); if (!el || !S.epgMapping) return;
+  const entries = Object.entries(S.epgMapping), f = (S.epgFilter || '').toLowerCase();
+  const rows = (f ? entries.filter(([k, v]) => k.toLowerCase().includes(f) || v.toLowerCase().includes(f)) : entries).sort((a, b) => a[0].localeCompare(b[0]));
+  el.innerHTML = EpgMappingTable(rows);
+  const c = document.getElementById('epg-count'); if (c) c.textContent = rows.length + ' of ' + entries.length;
+}
+async function loadEpgMapping() { try { S.epgMapping = await get('/epg/mapping'); } catch (e) { S.epgMapping = {}; } render(); }
+async function updateEpgMapping(channel, epgId) {
+  try { await apiFetch(API + '/epg/mapping', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel, epg_id: epgId }) }); S.epgMapping[channel] = epgId; }
+  catch (e) { alert('Could not save: ' + e.message); }
+}
+async function deleteEpgMapping(channel) {
+  try { await apiFetch(API + '/epg/mapping', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel }) }); delete S.epgMapping[channel]; renderEpgTable(); }
+  catch (e) { alert('Could not delete: ' + e.message); }
+}
+async function clearEpgMapping() {
+  for (const ch of Object.keys(S.epgMapping)) await apiFetch(API + '/epg/mapping', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: ch }) });
+  S.epgMapping = {}; render();
+}
+
+function ChannelStats() {
+  if (!S.channelStats) return `${Head('Viewing stats')}<div class="loading">Loading statistics…</div>`;
+  const st = S.channelStats;
+  return `${Head('Viewing stats', 'What has been watched through the proxy.')}
+  <div class="toolbar">
+    <button class="btn quiet" onclick="loadChannelStats()">${icon.refresh} Reload</button>
+    <button class="btn stop" onclick="if(confirm('Reset all viewing statistics?')){clearChannelStats()}">${icon.trash} Reset</button>
+    <span class="spacer">${st.length} channels</span>
+  </div>
+  <section class="panel">
+    ${st.length === 0 ? '<div class="empty">Nothing recorded yet. Stats appear once a channel has been watched.</div>' :
+    `<table class="grid"><thead><tr><th>Channel</th><th>Views</th><th>Watch time</th><th>Last watched</th></tr></thead><tbody>
+      ${st.map(s => `<tr><td>${h(s.name || s.key || 'Unknown')}</td><td>${s.views || 0}</td><td>${fmtDuration(s.total_seconds || 0)}</td><td>${s.last_watched ? timeAgo(s.last_watched) : 'never'}</td></tr>`).join('')}
+    </tbody></table>`}
+  </section>`;
+}
+async function loadChannelStats() { try { S.channelStats = await get('/stats'); } catch (e) { S.channelStats = []; } render(); }
+async function clearChannelStats() { await del('/stats'); S.channelStats = []; render(); }
+
+function SettingsTab() {
+  const c = S.config;
+  const lines = a => h(a ? a.join('\n') : '');
+  return `${Head('Settings')}
+  <section class="panel">
+    <label for="set_proxies" style="margin-top:0">Stream proxies, one per line</label>
+    <textarea id="set_proxies" rows="5" placeholder="http://user:pass@host:port">${lines(c.ppproxies)}</textarea>
+    <div class="hint">Upstream traffic is spread randomly over these. Leave out proxies that the provider already blocks.</div>
+    <label for="set_ips">Allowed IPs (CIDR works; required if port 9000 is reachable from outside)</label>
+    <textarea id="set_ips" rows="3" placeholder="192.168.1.1&#10;10.0.0.0/8">${lines(c.allowed_ips)}</textarea>
+    <label for="set_domains">Allowed hostnames (empty turns the check off)</label>
+    <textarea id="set_domains" rows="3" placeholder="my.proxy.com">${lines(c.allowed_domains)}</textarea>
+    <label for="set_gemini">Gemini API key (guide matching)</label>
+    <input type="password" id="set_gemini" value="${h(c.gemini_api_key || '')}" placeholder="Leave blank to keep the current key" autocomplete="off">
+    <label for="set_webshare">Webshare API key (bandwidth widget)</label>
+    <input type="password" id="set_webshare" value="${h(c.webshare_api_key || '')}" placeholder="Leave blank to keep the current key" autocomplete="off">
+    <div class="toolbar" style="margin:18px 0 0"><button class="btn" onclick="saveAppConfig()">${icon.check} Save settings</button></div>
+  </section>
+  <section class="panel"><h2>Delivery switches</h2>
+    <div class="row"><div class="grow"><div class="title">Redirect clients to the provider</div><div class="sub">Clients connect to the upstream directly and skip the proxy. Only use it for testing.</div></div>
+      <button class="btn ${S.status.redirect_mode ? 'on' : 'quiet'}" onclick="toggleRedirect()">${S.status.redirect_mode ? 'On' : 'Off'}</button></div>
+    <div class="row"><div class="grow"><div class="title">Rewrite .ts to .m3u8 internally</div><div class="sub">Requests for .ts are fetched from the provider's .m3u8 variant.</div></div>
+      <button class="btn ${S.status.internal_m3u8 ? 'on' : 'quiet'}" onclick="toggleInternalM3u8()">${S.status.internal_m3u8 ? 'On' : 'Off'}</button></div>
+  </section>`;
+}
+async function saveAppConfig() {
+  const lines = id => document.getElementById(id).value.split('\n').map(l => l.trim()).filter(Boolean);
+  try {
+    await post('/config', {
+      ppproxies: lines('set_proxies'), allowed_ips: lines('set_ips'), allowed_domains: lines('set_domains'),
+      gemini_api_key: document.getElementById('set_gemini').value.trim(),
+      webshare_api_key: document.getElementById('set_webshare').value.trim(),
+      use_proxies_for_streams: S.config.use_proxies_for_streams
+    });
+    alert('Settings saved.');
+    load(true);
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
+
+/* ---------- actions ---------- */
+async function kill(k) { if (confirm('Stop stream ' + k + '? Connected clients will be dropped.')) { await del('/streams/' + encodeURIComponent(k)); load(); } }
+async function toggleFallback() { await post('/fallback', {}); load(); }
+async function toggleRedirect() { await post('/redirect', {}); load(); }
+async function toggleInternalM3u8() { await post('/internal_m3u8', {}); load(); }
+async function toggleProxies() { await post('/toggle_proxy', {}); load(); }
+async function cycleEngine() {
+  const e = ['http', 'ffmpeg', 'tsduck', 'gstreamer'];
+  await post('/engine', { engine: e[(e.indexOf(S.status.engine || 'http') + 1) % e.length] }); load();
+}
+function addSource() { S.modal = { mode: 'add', id: '', urls: [''] }; showModal(); }
+function editSource(id) { S.modal = { mode: 'edit', id, urls: [...S.config.sources[id]] }; showModal(); }
+async function delSource(id) {
+  if (confirm('Delete source ' + id + '? Playlist channels that use it will stop working.')) {
+    const s = { ...S.config.sources }; delete s[id]; await post('/sources', { sources: s }); load();
+  }
+}
+function showModal() {
+  const m = document.getElementById('modal');
+  m.innerHTML = `<div class="modal-box">
+    <h2>${S.modal.mode === 'add' ? 'Add source' : 'Edit source ' + h(S.modal.id)}</h2>
+    <label for="sid">Source id</label>
+    <input type="text" id="sid" value="${h(S.modal.id)}" ${S.modal.mode === 'edit' ? 'readonly' : ''} placeholder="for example 3 or uk">
+    <label>Stream URLs, tried in order. Use {channel_id} where the channel number goes.</label>
+    ${S.modal.urls.map((u, i) => `<div class="url-item"><input type="text" class="url-input" value="${h(u)}" placeholder="http://server/live/user/pass/{channel_id}.ts" aria-label="URL ${i + 1}">
+      <button class="btn quiet" onclick="remUrl(${i})" aria-label="Remove URL ${i + 1}">${icon.trash}</button></div>`).join('')}
+    <button class="btn quiet small" onclick="addUrl()">${icon.plus} Add another URL</button>
+    <div class="modal-foot"><button class="btn quiet" onclick="closeModal()">Cancel</button><button class="btn" onclick="saveSource()">Save source</button></div>
+  </div>`;
+  m.classList.add('active');
+  const first = m.querySelector('input:not([readonly])'); if (first) first.focus();
+}
+function syncModalUrls() { document.querySelectorAll('.url-input').forEach((el, i) => { S.modal.urls[i] = el.value; }); }
+function addUrl() { syncModalUrls(); S.modal.urls.push(''); showModal(); }
+function remUrl(i) { syncModalUrls(); S.modal.urls.splice(i, 1); if (!S.modal.urls.length) S.modal.urls = ['']; showModal(); }
+function closeModal() { document.getElementById('modal').classList.remove('active'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+async function saveSource() {
+  const id = document.getElementById('sid').value.trim();
+  if (!id) { alert('Enter a source id.'); return; }
+  const urls = Array.from(document.querySelectorAll('.url-input')).map(i => i.value.trim()).filter(Boolean);
+  if (!urls.length) { alert('Add at least one URL.'); return; }
+  await post('/sources', { sources: { ...S.config.sources, [id]: urls } });
+  closeModal(); load();
+}
+async function viewProvider(id) { S.provider = id; S.categories = null; S.category = null; S.streams = null; S.showCats = false; S.catPage = 0; S.epg = null; S.epgStream = null; render(); loadCats(); }
+async function loadCats() { const r = await get('/xtream/providers/' + encodeURIComponent(S.provider) + '/categories?type=live'); S.categories = r.categories || []; S.catPage = 0; render(); }
+async function loadStreams(id, name) {
+  S.category = { id, name }; S.streams = null; S.showCats = false; S.epg = null; S.epgStream = null; render();
+  const r = await get('/xtream/providers/' + encodeURIComponent(S.provider) + '/streams?type=live&category_id=' + encodeURIComponent(id));
+  S.streams = r.streams || []; render();
+}
+async function loadEPG(id) {
+  if (S.epgStream === id) { S.epg = null; S.epgStream = null; render(); return; }
+  S.epgStream = id; S.epg = null; render();
+  const r = await get('/xtream/providers/' + encodeURIComponent(S.provider) + '/epg/' + encodeURIComponent(id));
+  S.epg = r.epg || {}; render();
+}
+function copyUrl(url, ev) {
+  const done = () => { const b = ev && ev.currentTarget; if (b) { const o = b.innerHTML; b.textContent = 'Copied'; setTimeout(() => { b.innerHTML = o; }, 1800); } };
+  if (!navigator.clipboard) { prompt('Copy this link:', url); return; }
+  navigator.clipboard.writeText(url).then(done).catch(() => prompt('Copy this link:', url));
+}
+
+/* ---------- shell ---------- */
+const PAGES = [['overview', 'Overview'], ['accounts', 'Accounts'], ['sources', 'Sources'], ['xtream', 'Providers'], ['playlist', 'Playlists'], ['epg', 'AI matcher'], ['mapping', 'Guide mapping'], ['stats', 'Viewing stats'], ['settings', 'Settings']];
 
 async function load(bg = false) {
   if (!bg) { S.loading = true; render(); }
   try {
     [S.status, S.config] = await Promise.all([get('/status'), get('/config')]);
     S.loading = false; S.error = null;
-    
-    if (bg && S.tab === 'dashboard') {
-      const el = document.getElementById('dashboard-data');
-      if (el) { updateDashboardData(); return; }
-    }
-  } catch(e) {
-    S.error = 'Failed to connect to proxy API: ' + e.message; S.loading = false;
-  }
+    if (!S.accounts) await loadAccounts();
+    if (bg && S.tab === 'overview' && document.getElementById('live')) { document.getElementById('live').innerHTML = Live(); return; }
+  } catch (e) { S.error = 'Cannot reach the proxy API: ' + e.message; S.loading = false; }
   render();
 }
 
-async function kill(k) { if(confirm('Terminate stream ' + k + '?')) { await del('/streams/' + encodeURIComponent(k)); load(); } }
-async function toggleFallback() { await post('/fallback', {}); load(); }
-async function toggleRedirect() { await post('/redirect', {}); load(); }
-async function toggleInternalM3u8() { await post('/internal_m3u8', {}); load(); }
-async function cycleEngine() { 
-  const engines = ['http', 'ffmpeg', 'tsduck', 'gstreamer'];
-  let cur = S.status.engine || 'http';
-  let idx = engines.indexOf(cur);
-  let next = engines[(idx + 1) % engines.length];
-  await post('/engine', {engine: next}); 
-  load(); 
-}
-
-function addSource() { S.modal = { mode: 'add', id: '', urls: [''] }; showModal(); }
-function editSource(id) { S.modal = { mode: 'edit', id, urls: [...S.config.sources[id]] }; showModal(); }
-async function delSource(id) {
-  if(confirm('Are you sure you want to delete source ' + id + '?')) {
-    const s = { ...S.config.sources }; delete s[id];
-    await post('/sources', { sources: s }); load();
+function viewHtml() {
+  switch (S.tab) {
+    case 'overview': return Overview();
+    case 'accounts': return AccountsView();
+    case 'sources': return Sources();
+    case 'xtream': return Xtream();
+    case 'playlist': return Playlist();
+    case 'epg': return Epg();
+    case 'mapping': return EpgMapping();
+    case 'stats': return ChannelStats();
+    case 'settings': return SettingsTab();
   }
-}
-
-function showModal() {
-  const m = document.getElementById('modal');
-  m.innerHTML = `<div class="modal-content">
-    <div class="modal-header">${S.modal.mode === 'add' ? 'Add New' : 'Edit'} Source</div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label>Source ID (e.g. "1" or "vip")</label>
-        <input id="sid" value="${S.modal.id}" ${S.modal.mode === 'edit' ? 'readonly style="opacity:0.6"' : ''} placeholder="e.g. 3">
-      </div>
-      <div class="form-group">
-        <label>Target URLs (use {channel_id} as placeholder for dynamic linking)</label>
-        <div id="urls">
-          ${S.modal.urls.map((u, i) => `
-            <div class="url-item">
-              <input class="url-input" data-i="${i}" value="${u}" placeholder="http://server:80/live/user/pass/{channel_id}.ts">
-              <button class="danger" onclick="remUrl(${i})" style="padding:12px">${icons.trash}</button>
-            </div>
-          `).join('')}
-        </div>
-        <button class="secondary" onclick="addUrl()" style="margin-top:15px">${icons.plus} Add Alternative URL</button>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="secondary" onclick="closeModal()">Cancel</button>
-      <button onclick="saveSource()">Save Source</button>
-    </div>
-  </div>`;
-  m.classList.add('active');
-}
-
-function addUrl() { S.modal.urls.push(''); showModal(); }
-function remUrl(i) { S.modal.urls.splice(i, 1); if(S.modal.urls.length === 0) S.modal.urls = ['']; showModal(); }
-function closeModal() { document.getElementById('modal').classList.remove('active'); }
-
-async function saveSource() {
-  const id = document.getElementById('sid').value.trim();
-  if(!id) { alert('Enter a valid Source ID'); return; }
-  const urls = Array.from(document.querySelectorAll('.url-input')).map(i => i.value.trim()).filter(u => u);
-  if(urls.length === 0) { alert('Add at least one valid URL'); return; }
-  const s = { ...S.config.sources, [id]: urls };
-  await post('/sources', { sources: s });
-  closeModal(); load();
-}
-
-async function viewProvider(id) {
-  S.provider = id; S.categories = null; S.category = null; S.streams = null;
-  S.showCats = false; S.catPage = 0; S.epg = null; S.epgStream = null;
-  render(); loadCats();
-}
-async function loadCats() {
-  const r = await get('/xtream/providers/' + S.provider + '/categories?type=live');
-  S.categories = r.categories || []; S.catPage = 0; render();
-}
-async function loadStreams(id, name) {
-  S.category = { id, name }; S.streams = null; S.showCats = false; S.epg = null; S.epgStream = null; render();
-  const r = await get('/xtream/providers/' + S.provider + '/streams?type=live&category_id=' + id);
-  S.streams = r.streams || []; render();
-}
-async function loadEPG(streamId) {
-  if (S.epgStream === streamId) { S.epg = null; S.epgStream = null; render(); return; }
-  S.epgStream = streamId; S.epg = null; render();
-  const r = await get('/xtream/providers/' + S.provider + '/epg/' + streamId);
-  S.epg = r.epg || {}; render();
-}
-
-function copyUrl(url, event) {
-  if (!navigator.clipboard) { prompt('Copy this URL:', url); return; }
-  navigator.clipboard.writeText(url).then(() => {
-    const btn = event ? event.currentTarget : null;
-    if (btn) {
-      const orig = btn.innerHTML;
-      btn.innerHTML = '✓ Copied!'; btn.style.color = 'var(--success)'; btn.style.borderColor = 'var(--success)';
-      setTimeout(() => { btn.innerHTML = orig; btn.style.color = ''; btn.style.borderColor = ''; }, 2000);
-    }
-  }).catch(() => prompt('Copy this URL:', url));
-}
-
-function Playlist() {
-  const pvs = Object.entries(S.config.xtream_providers || {});
-  return `<div class="card">
-    <h3>Build M3U Playlist</h3>
-    <div class="form-group">
-      <label>Select Account (by Source ID)</label>
-      <select id="pl-provider" onchange="loadPlaylistCategories(this.value)">
-        <option value="">-- Choose Account --</option>
-        ${pvs.map(([id, p]) => `<option value="${id}">[${p.source_id}] ${p.name} (${p.username})</option>`).join('')}
-      </select>
-    </div>
-    <div id="pl-cats" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom: 20px;"></div>
-    
-    <div class="form-group" style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
-      <label>Automatic EPG Matching (Optional)</label>
-      <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px">If you provide an EPG Directory URL, the system will scrape all .txt files and use AI to automatically match new channels.</p>
-      <input type="text" id="pl-epg-url" placeholder="https://epgshare01.online/epgshare01/" value="https://epgshare01.online/epgshare01/">
-    </div>
-
-    <button onclick="downloadBulkPlaylist()">${icons.download} Generate & Download M3U</button>
-  </div>`;
-}
-
-async function loadPlaylistCategories(pid) {
-  const el = document.getElementById('pl-cats');
-  if (!pid) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="loading" style="grid-column: 1 / -1; padding: 20px;">Fetching categories from provider... this may take up to 60 seconds if the provider is slow.</div>';
-  
-  try {
-    const r = await get('/xtream/providers/' + pid + '/categories?type=live');
-    const cats = r.categories || [];
-    cats.sort((a, b) => a.name.localeCompare(b.name));
-    el.innerHTML = cats.map(c => `
-      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; background:rgba(0,0,0,0.2); padding:10px; border-radius:6px; margin:0;">
-        <input type="checkbox" class="pl-cat-check" value="${c.id}"> ${c.name}
-      </label>
-    `).join('');
-  } catch(e) {
-    el.innerHTML = '<div class="error" style="grid-column: 1 / -1;">Failed to load categories: ' + e.message + '</div>';
-  }
-}
-
-function downloadBulkPlaylist() {
-  const pid = document.getElementById('pl-provider').value;
-  if (!pid) { alert('Select account'); return; }
-  const checks = Array.from(document.querySelectorAll('.pl-cat-check:checked')).map(c => c.value);
-  if (checks.length === 0) { alert('Select at least one category'); return; }
-  
-  const epgUrl = document.getElementById('pl-epg-url').value.trim();
-  let url = API + '/playlist/bulk.m3u?provider=' + encodeURIComponent(pid) + '&categories=' + encodeURIComponent(checks.join(','));
-  if (epgUrl) {
-    url += '&epg_url=' + encodeURIComponent(epgUrl);
-    alert('Generating playlist with Auto-EPG...\\nThis may take 10-30 seconds if AI needs to match new channels.\\nPlease wait for the download to start.');
-  }
-  
-  window.open(url, '_blank');
-}
-
-function Epg() {
-  return `<div class="card">
-    <h3>AI EPG Matcher</h3>
-    <p style="color:var(--text-muted); margin-bottom: 15px; font-size:13px;">Automatically map raw IPTV channel names to the correct tvg-id using Gemini AI.</p>
-    
-    <div class="form-group">
-      <label>EPG URL (e.g. https://epgshare01.online/epgshare01/epg_ripper_CZ1.xml.gz)</label>
-      <input type="text" id="epg-url" placeholder="https://..." value="https://epgshare01.online/epgshare01/epg_ripper_CZ1.xml.gz">
-    </div>
-    
-    <div class="form-group">
-      <label>Raw Channels to match (one per line)</label>
-      <textarea id="epg-channels" rows="10" placeholder="Nova Action HD\nPrima COOL FHD"></textarea>
-    </div>
-    
-    <button onclick="matchEpg()" id="match-btn">🤖 Auto-Match via AI</button>
-    <div id="epg-result" style="margin-top: 20px; font-family:monospace; white-space:pre-wrap; font-size:12px;"></div>
-  </div>`;
-}
-
-async function matchEpg() {
-  const url = document.getElementById('epg-url').value.trim();
-  const rawChannels = document.getElementById('epg-channels').value.split('\\n').map(c => c.trim()).filter(c => c);
-  if (!url || rawChannels.length === 0) { alert('Fill EPG URL and at least one channel'); return; }
-  
-  const btn = document.getElementById('match-btn');
-  btn.disabled = true;
-  btn.innerHTML = '🤖 Matching... this can take a moment';
-  document.getElementById('epg-result').innerHTML = 'Waiting for AI response...';
-  
-  try {
-    const res = await post('/epg/match', { epg_url: url, channels: rawChannels });
-    if (res.error) {
-      document.getElementById('epg-result').innerHTML = '<span style="color:red">' + res.error + '</span>';
-    } else {
-      document.getElementById('epg-result').innerHTML = '<span style="color:var(--success)">Saved! Matched: ' + res.matched_count + '</span><br><br>' + JSON.stringify(res.matches, null, 2);
-    }
-  } catch(e) {
-    document.getElementById('epg-result').innerHTML = '<span style="color:red">Error: ' + e.message + '</span>';
-  }
-  btn.disabled = false;
-  btn.innerHTML = '🤖 Auto-Match via AI';
-}
-
-// === EPG MAPPING EDITOR ===
-function EpgMapping() {
-  if (!S.epgMapping) return `<div class="loading">Loading EPG mappings...</div>`;
-  const entries = Object.entries(S.epgMapping);
-  const filter = (S.epgFilter || '').toLowerCase();
-  const filtered = filter ? entries.filter(([k,v]) => k.toLowerCase().includes(filter) || v.toLowerCase().includes(filter)) : entries;
-  filtered.sort((a,b) => a[0].localeCompare(b[0]));
-
-  return `<div class="controls">
-    <button onclick="loadEpgMapping()">${icons.refresh} Refresh</button>
-    <button class="danger" onclick="if(confirm('Clear ALL EPG mappings?')){clearEpgMapping()}">${icons.trash} Clear All</button>
-    <span style="color:var(--text-muted); font-size:13px; margin-left:auto;">${filtered.length} / ${entries.length} mappings</span>
-  </div>
-  <div class="card">
-    <h3 style="margin-bottom:15px">EPG Mapping Editor</h3>
-    <div class="epg-filter">
-      <input type="text" placeholder="Filter channels or EPG IDs..." value="${S.epgFilter||''}" oninput="S.epgFilter=this.value;renderEpgTable()">
-    </div>
-    <div id="epg-mapping-table" style="max-height:65vh; overflow-y:auto;">
-      ${EpgMappingTable(filtered)}
-    </div>
-  </div>`;
-}
-
-function EpgMappingTable(filtered) {
-  if (filtered.length === 0) return '<div class="empty">No mappings found' + (S.epgFilter ? ' matching filter' : '') + '</div>';
-  return `<table class="epg-table">
-    <thead><tr><th>Channel Name</th><th>EPG ID (tvg-id)</th><th style="width:80px">Actions</th></tr></thead>
-    <tbody>
-    ${filtered.map(([ch, id]) => `<tr>
-      <td style="font-weight:500; color:#fff">${ch}</td>
-      <td><input value="${id}" onchange="updateEpgMapping('${ch.replace(/'/g,"\\'").replace(/\\/g,'\\\\')}', this.value)" placeholder="Enter EPG ID..."></td>
-      <td><button class="danger" style="padding:4px 8px; font-size:11px" onclick="deleteEpgMapping('${ch.replace(/'/g,"\\'").replace(/\\/g,'\\\\')}')">${icons.trash}</button></td>
-    </tr>`).join('')}
-    </tbody>
-  </table>`;
-}
-
-function renderEpgTable() {
-  const el = document.getElementById('epg-mapping-table');
-  if (!el || !S.epgMapping) return;
-  const entries = Object.entries(S.epgMapping);
-  const filter = (S.epgFilter || '').toLowerCase();
-  const filtered = filter ? entries.filter(([k,v]) => k.toLowerCase().includes(filter) || v.toLowerCase().includes(filter)) : entries;
-  filtered.sort((a,b) => a[0].localeCompare(b[0]));
-  el.innerHTML = EpgMappingTable(filtered);
-}
-
-async function loadEpgMapping() {
-  try { S.epgMapping = await get('/epg/mapping'); } catch(e) { S.epgMapping = {}; }
-  render();
-}
-
-async function updateEpgMapping(channel, epgId) {
-  try {
-    await fetch(API + '/epg/mapping', { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({channel, epg_id: epgId}) });
-    S.epgMapping[channel] = epgId;
-  } catch(e) { alert('Failed: ' + e.message); }
-}
-
-async function deleteEpgMapping(channel) {
-  try {
-    await fetch(API + '/epg/mapping', { method: 'DELETE', headers: {'Content-Type':'application/json'}, body: JSON.stringify({channel}) });
-    delete S.epgMapping[channel];
-    renderEpgTable();
-  } catch(e) { alert('Failed: ' + e.message); }
-}
-
-async function clearEpgMapping() {
-  // delete all one by one is slow, but safe
-  for (const ch of Object.keys(S.epgMapping)) {
-    await fetch(API + '/epg/mapping', { method: 'DELETE', headers: {'Content-Type':'application/json'}, body: JSON.stringify({channel: ch}) });
-  }
-  S.epgMapping = {};
-  render();
-}
-
-// === CHANNEL STATS ===
-function ChannelStats() {
-  if (!S.channelStats) return `<div class="loading">Loading statistics...</div>`;
-  const stats = S.channelStats;
-
-  return `<div class="controls">
-    <button onclick="loadChannelStats()">${icons.refresh} Refresh</button>
-    <button class="danger" onclick="if(confirm('Clear all viewing stats?')){clearChannelStats()}">${icons.trash} Reset Stats</button>
-    <span style="color:var(--text-muted); font-size:13px; margin-left:auto;">${stats.length} channels tracked</span>
-  </div>
-  <div class="card">
-    <h3 style="margin-bottom:15px">Viewing Statistics</h3>
-    ${stats.length === 0 ? '<div class="empty">No viewing data yet. Stats are recorded when channels are watched.</div>' : `
-      <div style="display:grid; grid-template-columns: 1fr 80px 100px 140px; gap:10px; padding:0 15px 8px; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; font-weight:600;">
-        <div>Channel</div><div style="text-align:center">Views</div><div style="text-align:right">Watch Time</div><div style="text-align:right">Last Watched</div>
-      </div>
-      ${stats.map(s => `<div class="stat-row">
-        <div class="ch-name">${s.name || s.key || 'Unknown'}</div>
-        <div class="ch-views">${s.views || 0}</div>
-        <div class="ch-time">${fmtDuration(s.total_seconds || 0)}</div>
-        <div class="ch-last">${s.last_watched ? timeAgo(s.last_watched) : 'N/A'}</div>
-      </div>`).join('')}
-    `}
-  </div>`;
-}
-
-function fmtDuration(secs) {
-  if (!secs || secs <= 0) return '0m';
-  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
-  if (h > 0) return h + 'h ' + m + 'm';
-  return m + 'm';
-}
-
-function timeAgo(iso) {
-  if (!iso) return 'N/A';
-  const d = new Date(iso);
-  const diff = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (diff < 60) return 'just now';
-  if (diff < 3600) return Math.floor(diff/60) + 'm ago';
-  if (diff < 86400) return Math.floor(diff/3600) + 'h ago';
-  return Math.floor(diff/86400) + 'd ago';
-}
-
-async function loadChannelStats() {
-  try { S.channelStats = await get('/stats'); } catch(e) { S.channelStats = []; }
-  render();
-}
-
-async function clearChannelStats() {
-  await del('/stats');
-  S.channelStats = [];
-  render();
-}
-
-function SettingsTab() {
-  const c = S.config;
-  return `<div class="card">
-    <h3 style="margin-bottom:15px">Security & API Settings</h3>
-    
-    <label>Stream Proxies (one per line, http://user:pass@host:port):</label>
-    <textarea id="set_proxies" rows="5" placeholder="http://user:pass@host:port">${c.ppproxies ? c.ppproxies.join('\n') : ''}</textarea>
-    <div style="font-size:12px; color:var(--text-muted); margin-bottom:15px; margin-top:-8px;">Proxies to randomly route IPTV traffic through. Exclude blocked datacenter proxies.</div>
-
-    <label>Allowed IPs (Whitelist, empty = disabled):</label>
-    <textarea id="set_ips" rows="3" placeholder="192.168.1.1&#10;10.0.0.0/8">${c.allowed_ips ? c.allowed_ips.join('\n') : ''}</textarea>
-    
-    <label>Allowed Hostnames (Domains, empty = disabled):</label>
-    <textarea id="set_domains" rows="3" placeholder="my.proxy.com">${c.allowed_domains ? c.allowed_domains.join('\n') : ''}</textarea>
-
-    <label>Gemini API Key (For AI EPG Mapper):</label>
-    <input type="password" id="set_gemini" value="${c.gemini_api_key || ''}" placeholder="AIzaSy..." />
-
-    <label>Webshare API Key (For Bandwidth Monitoring):</label>
-    <input type="password" id="set_webshare" value="${c.webshare_api_key || ''}" placeholder="Token..." />
-    
-    <div style="margin-top:20px;">
-      <button class="success" onclick="saveAppConfig()">${icons.check} Save Settings</button>
-    </div>
-  </div>`;
-}
-
-async function saveAppConfig() {
-  const parseLines = (id) => document.getElementById(id).value.split('\n').map(l => l.trim()).filter(l => l);
-  const data = {
-    ppproxies: parseLines('set_proxies'),
-    allowed_ips: parseLines('set_ips'),
-    allowed_domains: parseLines('set_domains'),
-    gemini_api_key: document.getElementById('set_gemini').value.trim(),
-    webshare_api_key: document.getElementById('set_webshare').value.trim(),
-    use_proxies_for_streams: S.config.use_proxies_for_streams
-  };
-  await post('/config', data);
-  load(true);
+  return '';
 }
 
 function render() {
   const a = document.getElementById('app');
-  if (S.loading && !S.status) { a.innerHTML = '<div class="loading">Connecting to API...</div>'; return; }
-  if (S.error) { a.innerHTML = '<div class="error" style="font-size:15px"><strong>Connection Error:</strong> ' + S.error + '</div>'; return; }
-  
-  const tabs = ['dashboard', 'sources', 'xtream', 'playlist', 'epg', 'mapping', 'stats', 'settings'];
-  const tabLabels = {dashboard:'Dashboard',sources:'Sources',xtream:'Xtream',playlist:'Playlist',epg:'AI EPG',mapping:'EPG Map',stats:'Stats',settings:'Settings'};
-  a.innerHTML = `
-    <div class="tabs">
-      ${tabs.map(t => `<button class="tab ${S.tab === t ? 'active' : ''}" onclick="switchTab('${t}')">${tabLabels[t]||t}</button>`).join('')}
-    </div>
-    <div class="tab-content ${S.tab === 'dashboard' ? 'active' : ''}">${Dashboard()}</div>
-    <div class="tab-content ${S.tab === 'sources' ? 'active' : ''}">${Sources()}</div>
-    <div class="tab-content ${S.tab === 'xtream' ? 'active' : ''}">${Xtream()}</div>
-    <div class="tab-content ${S.tab === 'playlist' ? 'active' : ''}">${Playlist()}</div>
-    <div class="tab-content ${S.tab === 'epg' ? 'active' : ''}">${Epg()}</div>
-    <div class="tab-content ${S.tab === 'mapping' ? 'active' : ''}">${EpgMapping()}</div>
-    <div class="tab-content ${S.tab === 'stats' ? 'active' : ''}">${ChannelStats()}</div>
-    <div class="tab-content ${S.tab === 'settings' ? 'active' : ''}">${SettingsTab()}</div>
-  `;
+  if (S.loading && !S.status) { a.innerHTML = '<div class="loading">Connecting to the proxy…</div>'; return; }
+  if (S.error) { a.innerHTML = `<main><div class="notice"><b>${h(S.error)}</b><div style="margin-top:6px">Check that proxy_server is running and that this browser's IP is allowed.</div></div><button class="btn" onclick="load()">Try again</button></main>`; return; }
+  const p = accountProblems();
+  const dot = id => id === 'accounts' && S.accounts ? (p.bad.length ? '<span class="dot" title="An account is not working"></span>' : p.unsure.length ? '<span class="dot warn" title="Some accounts are unchecked or blocked"></span>' : '') : '';
+  a.innerHTML = `<div class="shell">
+    <aside class="rail">
+      <div class="brand">Stream Proxy<small>TVHeadend to Xtream</small></div>
+      <nav class="nav" aria-label="Pages">${PAGES.map(([id, label]) => `<button onclick="switchTab('${id}')" ${S.tab === id ? 'aria-current="page"' : ''}>${label}${dot(id)}</button>`).join('')}</nav>
+      <div class="rail-foot">Up ${uptime(S.status.uptime)}${document.querySelector('meta[name="panel-session"]') ? ' · <a href="#" onclick="logout();return false">Log out</a>' : ''}</div>
+    </aside>
+    <main>${viewHtml()}</main>
+  </div>`;
+}
+
+async function logout() {
+  try { await fetch(location.pathname.replace(/\/$/, '') + '/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+  location.reload();
 }
 
 function switchTab(t) {
   S.tab = t;
   if (t === 'mapping' && !S.epgMapping) { loadEpgMapping(); return; }
   if (t === 'stats' && !S.channelStats) { loadChannelStats(); return; }
-  render();
+  if (t === 'accounts') loadAccounts().then(render);
+  render(); window.scrollTo(0, 0);
 }
 
-setInterval(() => { if (S.tab === 'dashboard' && !S.loading) load(true); }, 3000);
+setInterval(() => { if (S.tab === 'overview' && !S.loading) load(true); }, 3000);
+setInterval(() => { if ((S.tab === 'overview' || S.tab === 'accounts') && S.status) loadAccounts().then(() => { if (S.tab === 'accounts') render(); else if (document.getElementById('app')) render(); }); }, 30000);
 load();
 </script>
 </body>

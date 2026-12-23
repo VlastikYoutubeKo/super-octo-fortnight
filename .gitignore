@@ -6,6 +6,10 @@ build/
 
 # Configs
 config.json
+tvh_api_token
+tvh_api_token.tmp
+ai_match_cache.json
+ai_match_cache.json.tmp
 config.bak
 names_cache.json
 proxy.pid
@@ -53,3 +57,18 @@ get_pl_channels.py
 generate_mapping_task.py
 pl_epg.txt
 test_run.log
+ui_path
+ui_login.json
+health_events.json
+tools/stability_probe/accounts.json
+tools/stability_probe/cache/
+tools/stability_probe/results/
+ai_cooldown.json
+*.bak_*
+# local ops scripts (contain credentials)
+cleanup_dvr.sh
+cleanup_epggrab.sh
+fix_freeze_timeout.sh
+fix_uk_network.sh
+upgrade_tvheadend.sh
+tools/stability_probe/DRAFT_POST.md

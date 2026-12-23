@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,35 +19,55 @@ func checkSourceHealth(testUrl string) bool {
 		return false
 	}
 
-	testUrl = strings.Replace(testUrl, "{channel_id}", "1", -1)
-	
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
 	client := &http.Client{
-		Timeout: SourceCheckTimeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse // Don't follow to avoid downloading
-		},
+		Timeout:   SourceCheckTimeout,
+		Transport: transport,
 	}
-    
-    proxies := getProxies()
-    if len(proxies) > 0 {
-        proxyUrl, err := url.Parse(proxies[rand.Intn(len(proxies))])
-        if err == nil {
-            client.Transport = &http.Transport{Proxy: http.ProxyURL(proxyUrl)}
-        }
-    }
+	configLock.RLock()
+	useProxies := Config.UseProxiesForStreams
+	configLock.RUnlock()
+	proxies := getProxies()
+	if useProxies && len(proxies) > 0 {
+		proxyUrl, err := url.Parse(proxies[rand.Intn(len(proxies))])
+		if err == nil {
+			transport.Proxy = http.ProxyURL(proxyUrl)
+		}
+	}
 
-	req, err := http.NewRequest("HEAD", testUrl, nil)
+	req, err := http.NewRequest("GET", testUrl, nil)
 	if err != nil {
 		return false
 	}
-	
+	req.Header.Set("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
+
 	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}
 	defer resp.Body.Close()
-	
-	return resp.StatusCode == 200 || resp.StatusCode == 302 || resp.StatusCode == 404
+
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	// A panel redirect or an HTML error page does not prove that video is back.
+	// Follow redirects and require a small media sample before leaving fallback.
+	sample := make([]byte, 3*188)
+	n, err := io.ReadFull(resp.Body, sample)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return false
+	}
+	sample = sample[:n]
+	if bytes.HasPrefix(bytes.TrimSpace(sample), []byte("#EXTM3U")) {
+		return true
+	}
+	for off := 0; off < 188 && off+2*188 < len(sample); off++ {
+		if sample[off] == 0x47 && sample[off+188] == 0x47 && sample[off+2*188] == 0x47 {
+			return true
+		}
+	}
+	return false
 }
 
 func restartStreamWithSource(key string, sourceIdx int) bool {
@@ -65,24 +86,19 @@ func restartStreamWithSource(key string, sourceIdx int) bool {
 		streamsLock.Unlock()
 		return false
 	}
-    
-    if sourceIdx >= len(s.Urls) {
-        s.Mu.Unlock()
+
+	if sourceIdx < 0 || sourceIdx >= len(s.Urls) || s.Urls[sourceIdx] == FallbackURL {
+		s.Mu.Unlock()
 		streamsLock.Unlock()
 		return false
-    }
+	}
 
 	workingUrl := s.Urls[sourceIdx]
 	newUrls := []string{workingUrl}
-	hasFallback := false
-	for _, u := range s.Urls {
-		if u == FallbackURL {
-			hasFallback = true
-			break
+	for i, u := range s.Urls {
+		if i != sourceIdx {
+			newUrls = append(newUrls, u)
 		}
-	}
-	if hasFallback {
-		newUrls = append(newUrls, FallbackURL)
 	}
 
 	s.Urls = newUrls
@@ -149,7 +165,7 @@ func monitorSourceRecovery() {
 					break
 				}
 			}
-			
+
 			if !recovered {
 				streamsLock.RLock()
 				if s, exists := streams[t.key]; exists {
@@ -165,10 +181,10 @@ func monitorSourceRecovery() {
 }
 
 type tvhSubResponse struct {
-    Entries []struct {
-        ServerURL string `json:"server_url"`
-        Channel   string `json:"channel"`
-    } `json:"entries"`
+	Entries []struct {
+		ServerURL string `json:"server_url"`
+		Channel   string `json:"channel"`
+	} `json:"entries"`
 }
 
 func monitorTVH() {
@@ -207,7 +223,7 @@ func monitorTVH() {
 							u := sub.ServerURL
 							activeNames[sub.Channel] = true
 							log.Printf("TVH Active Channel Name: '%s'", sub.Channel)
-							
+
 							parsed, err := url.Parse(u)
 							if err == nil && parsed.Path != "" {
 								path := strings.TrimPrefix(parsed.Path, "/")
@@ -226,7 +242,7 @@ func monitorTVH() {
 						for key, s := range streams {
 							name := strings.ToLower(ChannelNames[key])
 							isActuallyActive := active[key]
-							
+
 							if !isActuallyActive && name != "" {
 								for activeName := range activeNames {
 									an := strings.ToLower(activeName)
@@ -236,7 +252,7 @@ func monitorTVH() {
 									}
 								}
 							}
-							
+
 							if !isActuallyActive {
 								s.Mu.RLock()
 								clients := len(s.Clients)

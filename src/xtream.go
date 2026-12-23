@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -18,14 +19,14 @@ var (
 	xtreamClient = &http.Client{
 		Timeout: 300 * time.Second,
 	}
-	
+
 	// Map: SourceID:NormalizedName -> []CurrentStreamIDs
-	CurrentIDs      = make(map[string][]string)
-	currentIDsLock  sync.RWMutex
+	CurrentIDs     = make(map[string][]string)
+	currentIDsLock sync.RWMutex
 
 	// Map: SourceID:StreamID -> true (to prevent overwriting valid IDs)
-	ValidIDs        = make(map[string]bool)
-	validIDsLock    sync.RWMutex
+	ValidIDs     = make(map[string]bool)
+	validIDsLock sync.RWMutex
 )
 
 func refreshChannelNamesLoop() {
@@ -56,16 +57,16 @@ func refreshChannelNamesLoop() {
 				if err == nil && len(names) > 0 {
 					channelNamesLock.Lock()
 					currentIDsLock.Lock()
-					
+
 					for id, name := range names {
 						key := fmt.Sprintf("%s:%s", p.SourceID, id)
 						ChannelNames[key] = name
 						newValidIDsForSource[key] = true
-						
+
 						norm := NormalizeChannelName(name)
 						if norm != "" {
 							mappingKey := fmt.Sprintf("%s:%s", p.SourceID, norm)
-							
+
 							exists := false
 							for _, existing := range CurrentIDs[mappingKey] {
 								if existing == id {
@@ -78,7 +79,7 @@ func refreshChannelNamesLoop() {
 							}
 						}
 					}
-					
+
 					currentIDsLock.Unlock()
 					channelNamesLock.Unlock()
 					log.Printf("Successfully cached %d channel names from %s", len(names), p.Name)
@@ -108,7 +109,7 @@ func refreshChannelNamesLoop() {
 		}
 
 		if anySuccess {
-			saveNamesCache() // Save immediately
+			saveNamesCache()          // Save immediately
 			time.Sleep(1 * time.Hour) // Refresh every hour
 		} else {
 			time.Sleep(5 * time.Minute) // Retry sooner if all failed
@@ -129,7 +130,7 @@ func saveNamesCache() {
 		"ids":   CurrentIDs,
 		"valid": ValidIDs,
 	}
-	
+
 	cacheFile := filepath.Join(scriptDir, "names_cache.json")
 	file, err := os.Create(cacheFile)
 	if err != nil {
@@ -137,7 +138,7 @@ func saveNamesCache() {
 		return
 	}
 	defer file.Close()
-	
+
 	json.NewEncoder(file).Encode(data)
 }
 
@@ -150,18 +151,18 @@ func loadNamesCache() {
 	defer file.Close()
 
 	var data struct {
-		Names map[string]string `json:"names"`
+		Names map[string]string   `json:"names"`
 		IDs   map[string][]string `json:"ids"`
-		Valid map[string]bool   `json:"valid"`
+		Valid map[string]bool     `json:"valid"`
 	}
-	
+
 	if err := json.NewDecoder(file).Decode(&data); err == nil {
 		channelNamesLock.Lock()
 		for k, v := range data.Names {
 			ChannelNames[k] = v
 		}
 		channelNamesLock.Unlock()
-		
+
 		currentIDsLock.Lock()
 		for k, v := range data.IDs {
 			CurrentIDs[k] = v
@@ -173,20 +174,19 @@ func loadNamesCache() {
 			ValidIDs[k] = v
 		}
 		validIDsLock.Unlock()
-		
+
 		log.Printf("Loaded %d names, %d ID mappings, and %d valid IDs from cache", len(data.Names), len(data.IDs), len(data.Valid))
 	}
 }
 
-
 func fetchLiveStreams(p Provider) (map[string]string, error) {
 	apiUrl := fmt.Sprintf("%s/player_api.php?username=%s&password=%s&action=get_live_streams", p.URL, p.Username, p.Password)
-	
+
 	req, _ := http.NewRequest("GET", apiUrl, nil)
 	// Use the same reliable User-Agent as FFmpeg
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
 
-	resp, err := xtreamClient.Do(req)
+	resp, err := guardedDo(xtreamClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -291,13 +291,16 @@ func xtreamAPI(provider Provider, action string, params map[string]string) inter
 	for i := 0; i < maxRetries; i++ {
 		client := &http.Client{Timeout: 60 * time.Second}
 
-
-		resp, err := client.Do(req)
+		resp, err := guardedDo(client, req)
+		if errors.Is(err, errUpstreamBanned) {
+			log.Printf("Xtream API skipped: %v", err)
+			return nil
+		}
 		if err != nil {
 			log.Printf("Xtream API error (attempt %d): %v", i+1, err)
 			continue
 		}
-		
+
 		if resp.StatusCode != 200 {
 			resp.Body.Close()
 			log.Printf("Xtream API returned status %d (attempt %d)", resp.StatusCode, i+1)
@@ -328,7 +331,7 @@ func getCategories(provider Provider, catType string) []map[string]interface{} {
 		return nil
 	}
 	res := xtreamAPI(provider, action, nil)
-	
+
 	var result []map[string]interface{}
 	if arr, ok := res.([]interface{}); ok {
 		for _, item := range arr {
@@ -359,7 +362,7 @@ func getStreams(provider Provider, catID string, streamType string) []interface{
 	if catID != "" {
 		params["category_id"] = catID
 	}
-	
+
 	res := xtreamAPI(provider, action, params)
 	if arr, ok := res.([]interface{}); ok {
 		return arr
@@ -417,13 +420,16 @@ func filterEpg(w http.ResponseWriter, provider Provider, categoryID string) {
 	for i := 0; i < maxRetries; i++ {
 		client := &http.Client{Timeout: 60 * time.Second}
 
-
-		resp, err = client.Do(req)
+		resp, err = guardedDo(client, req)
+		if errors.Is(err, errUpstreamBanned) {
+			resp = nil
+			break
+		}
 		if err != nil {
 			log.Printf("EPG fetch error (attempt %d): %v", i+1, err)
 			continue
 		}
-		
+
 		if resp.StatusCode != 200 {
 			resp.Body.Close()
 			log.Printf("EPG fetch returned status %d (attempt %d)", resp.StatusCode, i+1)
@@ -446,7 +452,7 @@ func filterEpg(w http.ResponseWriter, provider Provider, categoryID string) {
 	// but <channel> and <programme> tags can span multiple lines.
 	// For now, let's use a more robust approach:
 	// We'll output the header, then filter the elements.
-	
+
 	fmt.Fprintf(w, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
 	fmt.Fprintf(w, "<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n")
 	fmt.Fprintf(w, "<tv>\n")
@@ -462,7 +468,7 @@ func filterEpg(w http.ResponseWriter, provider Provider, categoryID string) {
 		case xml.StartElement:
 			if se.Name.Local == "channel" {
 				var ch struct {
-					ID string `xml:"id,attr"`
+					ID    string `xml:"id,attr"`
 					Inner []byte `xml:",innerxml"`
 				}
 				if err := decoder.DecodeElement(&ch, &se); err == nil {
@@ -473,13 +479,13 @@ func filterEpg(w http.ResponseWriter, provider Provider, categoryID string) {
 			} else if se.Name.Local == "programme" {
 				var pr struct {
 					Channel string `xml:"channel,attr"`
-					Inner []byte `xml:",innerxml"`
-					Start string `xml:"start,attr"`
-					Stop string `xml:"stop,attr"`
+					Inner   []byte `xml:",innerxml"`
+					Start   string `xml:"start,attr"`
+					Stop    string `xml:"stop,attr"`
 				}
 				if err := decoder.DecodeElement(&pr, &se); err == nil {
 					if allowedIDs[pr.Channel] || categoryID == "" {
-						fmt.Fprintf(w, "  <programme start=\"%s\" stop=\"%s\" channel=\"%s\">%s</programme>\n", 
+						fmt.Fprintf(w, "  <programme start=\"%s\" stop=\"%s\" channel=\"%s\">%s</programme>\n",
 							pr.Start, pr.Stop, pr.Channel, string(pr.Inner))
 					}
 				}

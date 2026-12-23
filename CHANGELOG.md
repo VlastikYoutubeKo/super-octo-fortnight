@@ -9,11 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-23
+
 ### Added
+- **Account health (`src/accounts.go`, `GET /api/accounts`):** every distinct Xtream account is checked about every 30 minutes, once per account instead of once per mirror. Shows state, expiry and used/maximum connections.
+- **Ban protection:** panel API calls are spaced per upstream host and pause for 15 minutes to 6 hours after a ban response instead of hammering the host.
+- **Passive stability measurement (`src/health.go`, `GET /api/health`):** real stream starts, refusals, freezes and session lengths per account, without using connection slots.
+- **Password login for the panel (`src/login.go`):** optional `ui_login.json` with salted PBKDF2 hashes, signed `HttpOnly` session cookie, per-IP lockout. The bearer token keeps working.
+- **Configurable panel path** (`ui_path` file or `TVH_UI_PATH`); `/` serves a generated decoy site and unknown paths return a plain 404.
+- **`tools/stability_probe`:** repeatable stability test for accounts you own, with a markdown/JSON report.
+
+### Changed
+- **New web UI:** live overview, account slots and expiry, stability panel, light/dark theme, usable on phones. Upstream passwords are masked.
+- **Country filter** understands `CZ | …`, `EU: CZECH …` and `EU | CZECH …` category names.
+- **Channel names:** pipe-style prefixes such as `PL| `, `DSTV| ` and `UK-CA| ` are stripped when `strip_country=1`.
+
+### Fixed
+- **Empty playlists are no longer cached or served:** when a provider returns nothing the playlist endpoint answers 503, so TVHeadend keeps its channels.
+- **UI:** missing save icon, AI matcher line splitting and lost form input on refresh.
+
+### Upgrading
+- The panel is no longer at `/`. Its path is in the `ui_path` file created next to the binary on first start.
+
+### EPG (earlier unreleased work)
+
+#### Added
 - **Pinned EPG mappings (`epg_pins.json`, `src/epg_pins.go`):** curated channel→ID overrides that the daily janitor must never undo. `sanitizeMappings` deletes or re-points any mapping whose ID carries words the channel name lacks (`ExtraIDWords`), which is right almost always but wrong for channels that share one broadcast slot under a combined ID. Pins are re-asserted at startup and at every maintenance run, and skipped by the sanitizer. A pin whose ID is not loaded in TVHeadend is reported and ignored, never written into the mapping (invariant 2 still holds). API: `GET /api/epg/pins`, `PUT /api/epg/pin`, `DELETE /api/epg/pin`.
 - **`tools/epg_gap_audit.py`:** finds channels mapped to a guide that only covers part of the day while another ID carries the same schedule for a fuller day. Uses evidence, not name heuristics: intra-day gaps (<20 h/day) plus ≥60% exact `(start, title)` agreement with the fuller ID. Found 57 candidates, incl. the near-empty Austrian ripper (~3-4 h/day of guide on ~24 `AT:` channels) and `Strike.TV.cz` (14.5 h/day → `STRIKE.TV.HD.cz`, 24 h/day, 99% identical).
 
-### Fixed
+#### Fixed
 - **CS FILM showed no overnight guide:** CS Film timeshares its slot with CS Horror (22:00-06:00), but it was mapped to `CS.Film.cz`, whose guide only covers 06:00-22:00 — the night was simply blank. Re-pointed (and pinned) to `CS.Film-CS.Horror.HD.sk`, the combined 24 h feed already present in the EPG universe, which carries the same schedule on the same `+0200` clock plus the horror block. `CSFILM,MINI.cz` was rejected as an alternative: it fills the night with one 6-hour filler block.
 - **TVHeadend relinks stayed invisible for up to 12 hours:** TVHeadend attaches broadcasts to channels *at import time*, so changing a channel's EPG source does not move any events — the guide keeps showing the old source until a grabber re-reads the XMLTV (its cron is `4 */12 * * *`). Maintenance now calls `POST /api/epggrab/internal/rerun` (`rerun=1`) whenever it changed a link, so a relink reaches the guide immediately instead of at the next 00:04/12:04 run.
 - **Wrong EPG IDs assigned to channels:** Reworked candidate generation in `fuzzy.go`, which was handing the AI garbage options and mapping channels to unrelated programme data. An audit found 3,666 of 5,045 stored mappings were wrong. Four independent causes were fixed:
@@ -27,12 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **"+1" timeshift feeds matched the wrong channel:** a base channel could be handed its one-hour-delayed feed and vice versa — "ITV 1" resolved to `ITV1+1.uk` instead of `ITV1.uk`, and "ITV 2+1" to `ITV.Quiz.uk` instead of `ITV2+1.uk` — because the extra "1" in the "+1" id coincidentally matched the channel's own digit. `hasTimeshift` now detects the `+1`/`plus 1` marker and penalizes any candidate that disagrees with the channel on it, so base and timeshift feeds can no longer swap. Corrected the affected UK ITV mappings in `epg_mapping.json` (base→base, `+1`→`+1`, regionals→their regional id, ITV1 regional feeds→`ITV1.uk`, ITV Box Office→unmapped as PPV).
 - **A plain channel could grab a more-specific variant's EPG:** "ITV LONDON"→`ITV.Quiz.uk`, "HBO"→`HBO.Comedy`, "Discovery"→`Discovery.Science` — the shared brand token was enough to win even though the candidate is a different, more specific channel. `extraSpecificWords` now penalizes any candidate carrying a distinguishing word the channel lacks, and drops it entirely when it is the only option, leaving the channel unmapped rather than wrongly assigned. A correct match is never penalized (it shares the channel's words). Validated over ~2,000 real channel names: every resulting change was a wrong assignment being dropped or corrected, none broke a correct mapping.
 
-### Changed
+#### Changed
 - `epg_mapping.json` purged of the 3,666 mappings the new matcher rejects (backup written alongside it); stale `m3u_cache_*.m3u` files cleared so corrected IDs are served immediately.
 - Added `src/fuzzy_test.go` covering brand anchoring, country agreement, diacritic folding, fused tokens, non-channel rejection and AI response validation.
 - **Coverage pass:** matched every live channel across all providers against only the EPG ids TVHeadend actually has loaded, and applied the high-confidence results, taking `epg_mapping.json` from ~2,100 to ~4,700 entries with **zero** dangling (non-resolvable) ids remaining. Only assignments where the id covers the channel's distinguishing words were applied; genuine regional feeds (Australian city feeds, Austrian ORF regionals) were mapped to their national EPG, and everything ambiguous was left unmapped rather than guessed. Also repointed/removed the 585 pre-existing mappings that pointed at ids not in the loaded EPG (a dangling id overrides and hides the provider's own `epg_channel_id`).
 
-### Added
+#### Added
 - **Native-country id recognition:** `EPGIDCountry` now reads a known-country prefix on TVHeadend-native ids (`uk.ITV London`, `UK| ITV 1`) in addition to the `.uk` suffix, so those resolve and pass the country filter.
 - **Number-agreement rule:** a channel's standalone number must match the candidate's — `Eurosport 7` no longer falls onto `Eurosport 1`, and `France 24` no longer onto `France 2`, when the channel's own number has no EPG id. Numbers fused with a quality marker count too (`Cytavision.Sports.1HD` carries the number 1), disjoint numbers on both sides disqualify the candidate outright, and a numbered id offered to a number-less channel is penalized (`RTL` is not `RTL 2`).
 - **31 more epgshare rippers in `epg.py`:** the grabber previously loaded only 6 countries (CZ/SK/PL/US/DE/UK); channels from 30+ other countries could never resolve. Measured each of epgshare01's 102 rippers for how many correct assignments it would unlock per megabyte, and added the 31 worthwhile ones (FR, IT, AT, RS, IN, TR, GR, RO, HR, ES, PT, BG, BE, BR, NL, ID, MY, LV, FI, HK, HU, VN, NZ, SG, CY, CO, PH). The merged XMLTV grew from 488 MB to 820 MB and the resolvable EPG universe from ~11,000 to ~18,300 ids.

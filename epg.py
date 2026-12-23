@@ -20,6 +20,7 @@ from urllib.parse import quote
 EPG_URLS = [
     "https://file.garden/aPznbQW_1zQPhcZE/dbepg.xml",
     "https://file.garden/ZC8Mzku7QDnuPZu9/disneychanneldb.xml",
+    "https://tvh-cz.cyn.cz/xmltv",
     "https://iptv-epg.org/files/epg-cz.xml",
     "https://iptv-epg.org/files/epg-pl.xml",
     "https://epgshare01.online/epgshare01/epg_ripper_CZ1.xml.gz",

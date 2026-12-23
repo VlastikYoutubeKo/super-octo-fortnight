@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log"
 	"math/rand"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,13 +31,51 @@ type Stream struct {
 	CurrentBytesRead    int64
 	CurrentProcessStart time.Time
 	CurrentBitrate      float64
+	EgressBytes         int64  // total bytes written to clients (atomic); drives the real consumed-bitrate display
+	GopBuffer           []byte // raw bytes since the last detected keyframe boundary; primes new/reconnecting clients so they don't land mid-GOP with a frozen decoder
+	GopReady            bool   // true once GopBuffer has been aligned to a real keyframe boundary at least once for the current source attempt
 }
 
-func shuffle(urls []string) {
-	rand.Seed(time.Now().UnixNano())
-	rand.Shuffle(len(urls), func(i, j int) {
-		urls[i], urls[j] = urls[j], urls[i]
-	})
+const maxGopBufferBytes = 8 * 1024 * 1024 // safety cap if a keyframe boundary is never found (e.g. non-standard encoder)
+
+// tsPacketIsKeyframeStart reports whether a 188-byte MPEG-TS packet marks the start of a
+// random-access (keyframe) unit, per the adaptation field's random_access_indicator.
+func tsPacketIsKeyframeStart(pkt []byte) bool {
+	if len(pkt) < 6 || pkt[0] != 0x47 {
+		return false
+	}
+	pusi := pkt[1]&0x40 != 0
+	afc := (pkt[3] >> 4) & 0x3
+	if !pusi || afc < 2 { // no adaptation field present
+		return false
+	}
+	adaptLen := pkt[4]
+	if adaptLen == 0 {
+		return false
+	}
+	return pkt[5]&0x40 != 0 // random_access_indicator
+}
+
+// updateGopBuffer keeps a rolling buffer starting at the most recent keyframe boundary, so a
+// client that (re)joins a hot stream can be primed straight to a decodable point instead of
+// landing mid-GOP, which otherwise shows as a frozen/black frame until the next keyframe.
+// Must be called with s.Mu held.
+func updateGopBuffer(s *Stream, chunk []byte) {
+	lastBoundary := -1
+	for off := 0; off+188 <= len(chunk); off += 188 {
+		if tsPacketIsKeyframeStart(chunk[off : off+188]) {
+			lastBoundary = off
+		}
+	}
+	if lastBoundary >= 0 {
+		s.GopBuffer = append([]byte(nil), chunk[lastBoundary:]...)
+		s.GopReady = true
+	} else {
+		s.GopBuffer = append(s.GopBuffer, chunk...)
+		if len(s.GopBuffer) > maxGopBufferBytes {
+			s.GopBuffer = nil
+		}
+	}
 }
 
 func startProducer(s *Stream) {
@@ -73,316 +113,370 @@ func startProducer(s *Stream) {
 		s.Mu.Unlock()
 
 		userAgents := []string{
-				"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-				"Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 234 Safari/533.3",
-				"Enigma2 HbbTV/1.1.1 (+PVR+RTSP+DL;openATV;;;)",
-				"TiviMate/4.7.0 (Linux; Android 11)",
-				"IPTVSmartersPro",
-				"VLC/3.0.18 LibVLC/3.0.18",
-				"Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.2 Chrome/63.0.3239.111 TV Safari/537.36",
-			}
-			ua := userAgents[rand.Intn(len(userAgents))]
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+			"Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 234 Safari/533.3",
+			"Enigma2 HbbTV/1.1.1 (+PVR+RTSP+DL;openATV;;;)",
+			"TiviMate/4.7.0 (Linux; Android 11)",
+			"IPTVSmartersPro",
+			"VLC/3.0.18 LibVLC/3.0.18",
+			"Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.2 Chrome/63.0.3239.111 TV Safari/537.36",
+		}
+		ua := userAgents[rand.Intn(len(userAgents))]
 
-			ctx, cancel := context.WithCancel(context.Background())
-			s.Mu.Lock()
-			if s.CancelFunc != nil {
-				s.CancelFunc()
+		ctx, cancel := context.WithCancel(context.Background())
+		s.Mu.Lock()
+		if s.CancelFunc != nil {
+			s.CancelFunc()
+		}
+		s.CancelFunc = cancel
+		s.LastDataTime = time.Now()
+		s.CurrentBytesRead = 0
+		s.GopBuffer = nil
+		s.GopReady = false
+		s.OnFallback = srcUrl == FallbackURL
+		if s.OnFallback {
+			s.LastRetry = time.Now()
+		}
+		s.Mu.Unlock()
+
+		configLock.RLock()
+		engine := Config.Engine
+		if engine == "" {
+			engine = "http"
+		}
+		configLock.RUnlock()
+
+		var stdoutReader io.Reader
+		var cmd *exec.Cmd
+
+		// The fallback video is an MP4 file. It MUST be remuxed to MPEG-TS.
+		// The pure HTTP engine cannot do this, so we force ffmpeg.
+		currentEngine := engine
+		if srcUrl == FallbackURL {
+			currentEngine = "ffmpeg"
+		}
+
+		if currentEngine != "http" {
+			log.Printf("Starting %s engine for %s", currentEngine, s.Key)
+			isFallback := (srcUrl == FallbackURL)
+			var args []string
+			var cmdName string
+
+			if currentEngine == "ffmpeg" {
+				cmdName = "ffmpeg"
+				if isFallback {
+					args = []string{"-hide_banner", "-loglevel", "warning"}
+					args = append(args, "-stream_loop", "-1")
+					srcUrl = filepath.Join(scriptDir, "fallback.mp4")
+				} else {
+					args = []string{"-hide_banner", "-loglevel", "warning", "-user_agent", ua}
+
+					configLock.RLock()
+					useProxies := Config.UseProxiesForStreams
+					configLock.RUnlock()
+
+					if useProxies {
+						proxies := getProxies()
+						if len(proxies) > 0 {
+							randomProxy := proxies[rand.Intn(len(proxies))]
+							args = append(args, "-http_proxy", randomProxy)
+						}
+					}
+
+					args = append(args, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-rw_timeout", "20000000")
+				}
+				args = append(args, "-analyzeduration", "15000000", "-probesize", "50000000")
+				// Removed +igndts as it ignores original DTS, causing PCR and DTS to drift and TVHeadend to drop packets
+				args = append(args, "-fflags", "+genpts")
+				args = append(args, "-i", srcUrl)
+				args = append(args, "-map", "0:v:0?", "-map", "0:a:0?", "-map", "0:s?")
+				args = append(args, "-c", "copy")
+				if isFallback {
+					args = append(args, "-bsf:v", "h264_mp4toannexb")
+				} else {
+					args = append(args, "-bsf:v", "dump_extra=freq=all")
+				}
+				args = append(args, "-max_interleave_delta", "0", "-max_muxing_queue_size", "1024")
+				// Force muxer to perfectly align PCR and DTS
+				args = append(args, "-muxdelay", "0", "-muxpreload", "0", "-avoid_negative_ts", "make_zero")
+				args = append(args, "-f", "mpegts", "-mpegts_flags", "initial_discontinuity+resend_headers", "-flush_packets", "1", "pipe:1")
+
+			} else if currentEngine == "tsduck" {
+				cmdName = "tsp"
+				args = []string{"-I", "http", "--user-agent", ua, "--receive-timeout", "20000"}
+				if isFallback {
+					args = append(args, "--infinite")
+				}
+				args = append(args, srcUrl)
+
+				// Do not use -P regulate, as it chokes the stream to 1.5mbps if PCR is calculated wrongly.
+				// We already have a 10MB/s bottleneck in proxy.go, and TVH has its own buffers.
+				args = append(args, "-P", "continuity", "--fix")
+				args = append(args, "-O", "file")
+
+			} else if engine == "gstreamer" {
+				cmdName = "gst-launch-1.0"
+				args = []string{"-q", "souphttpsrc", "location=" + srcUrl, "user-agent=" + ua, "is-live=true"}
+				args = append(args, "!", "tsparse", "set-timestamps=true", "!", "fdsink")
 			}
-			s.CancelFunc = cancel
-			s.LastDataTime = time.Now()
-			s.CurrentBytesRead = 0
-			s.Mu.Unlock()
+
+			cmd = exec.CommandContext(ctx, cmdName, args...)
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				log.Printf("Failed to pipe source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
+				cancel()
+				time.Sleep(2 * time.Second)
+				idx++
+				continue
+			}
+			stdoutReader = stdout
+
+			if err := cmd.Start(); err != nil {
+				log.Printf("Failed to start source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
+				cancel()
+				time.Sleep(2 * time.Second)
+				idx++
+				continue
+			}
+		} else {
+			req, err := http.NewRequestWithContext(ctx, "GET", srcUrl, nil)
+			if err != nil {
+				cancel()
+				time.Sleep(2 * time.Second)
+				idx++
+				continue
+			}
+			req.Header.Set("User-Agent", ua)
+			req.Header.Set("Accept", "*/*")
+			req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+			req.Header.Set("Connection", "keep-alive")
+
+			// 3s timeout for connection and headers to instantly skip dead/blocked sources
+			transport := &http.Transport{
+				DialContext: (&net.Dialer{
+					Timeout: 3 * time.Second,
+				}).DialContext,
+				ResponseHeaderTimeout: 3 * time.Second,
+			}
 
 			configLock.RLock()
-			engine := Config.Engine
-			if engine == "" { engine = "http" }
+			useProxies := Config.UseProxiesForStreams
 			configLock.RUnlock()
 
-			var stdoutReader io.Reader
-			var cmd *exec.Cmd
-
-			// The fallback video is an MP4 file. It MUST be remuxed to MPEG-TS.
-			// The pure HTTP engine cannot do this, so we force ffmpeg.
-			currentEngine := engine
-			if srcUrl == FallbackURL {
-				currentEngine = "ffmpeg"
+			if useProxies {
+				proxies := getProxies()
+				if len(proxies) > 0 {
+					if proxyUrl, err := url.Parse(proxies[rand.Intn(len(proxies))]); err == nil {
+						transport.Proxy = http.ProxyURL(proxyUrl)
+					}
+				}
 			}
 
-			if currentEngine != "http" {
-				log.Printf("Starting %s engine for %s", currentEngine, s.Key)
-				isFallback := (srcUrl == FallbackURL)
-				var args []string
-				var cmdName string
+			client := &http.Client{Transport: transport}
 
-				if currentEngine == "ffmpeg" {
-					cmdName = "ffmpeg"
-					if isFallback {
-						args = []string{"-hide_banner", "-loglevel", "warning"}
-						args = append(args, "-stream_loop", "-1")
-						srcUrl = filepath.Join(scriptDir, "fallback.mp4")
-					} else {
-						args = []string{"-hide_banner", "-loglevel", "warning", "-user_agent", ua}
-						
-						configLock.RLock()
-						useProxies := Config.UseProxiesForStreams
-						configLock.RUnlock()
-						
-						if useProxies {
-							proxies := getProxies()
-							if len(proxies) > 0 {
-								randomProxy := proxies[rand.Intn(len(proxies))]
-								args = append(args, "-http_proxy", randomProxy)
-							}
-						}
-						
-						args = append(args, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-rw_timeout", "20000000")
-					}
-					args = append(args, "-analyzeduration", "15000000", "-probesize", "50000000")
-					// Removed +igndts as it ignores original DTS, causing PCR and DTS to drift and TVHeadend to drop packets
-					args = append(args, "-fflags", "+genpts")
-					args = append(args, "-i", srcUrl)
-					args = append(args, "-map", "0:v:0?", "-map", "0:a:0?", "-map", "0:s?")
-					args = append(args, "-c", "copy")
-					if isFallback {
-						args = append(args, "-bsf:v", "h264_mp4toannexb")
-					} else {
-						args = append(args, "-bsf:v", "dump_extra=freq=all")
-					}
-					args = append(args, "-max_interleave_delta", "0", "-max_muxing_queue_size", "1024")
-					// Force muxer to perfectly align PCR and DTS
-					args = append(args, "-muxdelay", "0", "-muxpreload", "0", "-avoid_negative_ts", "make_zero")
-					args = append(args, "-f", "mpegts", "-mpegts_flags", "initial_discontinuity+resend_headers", "-flush_packets", "1", "pipe:1")
-
-				} else if currentEngine == "tsduck" {
-					cmdName = "tsp"
-					args = []string{"-I", "http", "--user-agent", ua, "--receive-timeout", "20000"}
-					if isFallback {
-						args = append(args, "--infinite")
-					}
-					args = append(args, srcUrl)
-					
-					// Do not use -P regulate, as it chokes the stream to 1.5mbps if PCR is calculated wrongly.
-					// We already have a 10MB/s bottleneck in proxy.go, and TVH has its own buffers.
-					args = append(args, "-P", "continuity", "--fix")
-					args = append(args, "-O", "file")
-					
-				} else if engine == "gstreamer" {
-					cmdName = "gst-launch-1.0"
-					args = []string{"-q", "souphttpsrc", "location=" + srcUrl, "user-agent=" + ua, "is-live=true"}
-					args = append(args, "!", "tsparse", "set-timestamps=true", "!", "fdsink")
-				}
-				
-				cmd = exec.CommandContext(ctx, cmdName, args...)
-				stdout, err := cmd.StdoutPipe()
-				if err != nil {
-					log.Printf("Failed to pipe source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
-					cancel()
-					time.Sleep(2 * time.Second)
-					idx++
-					continue
-				}
-				stdoutReader = stdout
-				
-				if err := cmd.Start(); err != nil {
-					log.Printf("Failed to start source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
-					cancel()
-					time.Sleep(2 * time.Second)
-					idx++
-					continue
-				}
-			} else {
-				req, err := http.NewRequestWithContext(ctx, "GET", srcUrl, nil)
-				if err != nil {
-					cancel()
-					time.Sleep(2 * time.Second)
-					idx++
-					continue
-				}
-				req.Header.Set("User-Agent", ua)
-				req.Header.Set("Accept", "*/*")
-				req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-				req.Header.Set("Connection", "keep-alive")
-
-				// 3s timeout for connection and headers to instantly skip dead/blocked sources
-				transport := &http.Transport{
-					DialContext: (&net.Dialer{
-						Timeout: 3 * time.Second,
-					}).DialContext,
-					ResponseHeaderTimeout: 3 * time.Second,
-				}
-				
-				configLock.RLock()
-				useProxies := Config.UseProxiesForStreams
-				configLock.RUnlock()
-				
-				if useProxies {
-					proxies := getProxies()
-					if len(proxies) > 0 {
-						if proxyUrl, err := url.Parse(proxies[rand.Intn(len(proxies))]); err == nil {
-							transport.Proxy = http.ProxyURL(proxyUrl)
-						}
-					}
-				}
-
-				client := &http.Client{Transport: transport}
-
-				resp, err := client.Do(req)
-				if err != nil {
-					log.Printf("Failed to fetch source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
-					cancel()
-					time.Sleep(2 * time.Second)
-					idx++
-					continue
-				}
-
-				if resp.StatusCode != 200 {
-					log.Printf("Source #%d [%s] (%s) returned HTTP %d", idx, s.Key, srcUrl, resp.StatusCode)
-					resp.Body.Close()
-					cancel()
-					time.Sleep(2 * time.Second)
-					idx++
-					continue
-				}
-				
-				// Wrap body so we can close it later
-				stdoutReader = resp.Body
+			resp, err := client.Do(req)
+			if err != nil {
+				log.Printf("Failed to fetch source #%d [%s] (%s): %v", idx, s.Key, srcUrl, err)
+				recordUpstream(s.Key, srcUrl, "connect_error", 0)
+				cancel()
+				time.Sleep(2 * time.Second)
+				idx++
+				continue
 			}
 
-			// Monitoring goroutine
-			go func(checkCtx context.Context) {
-				lastBytes := int64(0)
-				lastCheck := time.Now()
-				lowDataTicks := 0
-				
-				for {
-					select {
-					case <-checkCtx.Done():
-						return
-					case <-time.After(2 * time.Second):
-					}
+			if resp.StatusCode != 200 {
+				log.Printf("Source #%d [%s] (%s) returned HTTP %d", idx, s.Key, srcUrl, resp.StatusCode)
+				recordUpstream(s.Key, srcUrl, fmt.Sprintf("http_%d", resp.StatusCode), 0)
+				resp.Body.Close()
+				cancel()
+				time.Sleep(2 * time.Second)
+				idx++
+				continue
+			}
 
-					s.Mu.RLock()
-					currentBytes := s.CurrentBytesRead
-					lastDataTime := s.LastDataTime
-					s.Mu.RUnlock()
+			// Wrap body so we can close it later
+			stdoutReader = resp.Body
+		}
 
-					now := time.Now()
-					diffBytes := currentBytes - lastBytes
-					lastBytes = currentBytes
-					
-					duration := now.Sub(lastCheck).Seconds()
-					if duration > 0 {
-						s.Mu.Lock()
-						s.CurrentBitrate = (float64(diffBytes) * 8) / (duration * 1000000)
-						s.Mu.Unlock()
-					}
-					
-					// 25000 bytes in 2 seconds is 100 kbps (lowered from 500kbps to prevent false positives)
-					if diffBytes < 25000 { lowDataTicks++ } else { lowDataTicks = 0 }
-					
-					if time.Since(lastDataTime) > DataTimeout || lowDataTicks > 10 { // kill after 20 seconds of < 100kbps
-						log.Printf("DataTimeout [%s]: Stream frozen/low bitrate, killing attempt.", s.Key)
-						cancel()
-						break
-					}
-					lastCheck = now
-				}
-			}(ctx)
-
-			buf := make([]byte, StreamBuffer)
-			firstChunk := true
+		// Monitoring goroutine
+		go func(checkCtx context.Context) {
+			lastBytes := int64(0)
+			lastEgress := atomic.LoadInt64(&s.EgressBytes)
+			lastCheck := time.Now()
+			lowDataTicks := 0
 
 			for {
-				n, err := io.ReadFull(stdoutReader, buf)
-				if n > 0 {
-					chunk := make([]byte, n)
-					copy(chunk, buf[:n])
+				select {
+				case <-checkCtx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
 
+				s.Mu.RLock()
+				currentBytes := s.CurrentBytesRead
+				lastDataTime := s.LastDataTime
+				nClients := len(s.Clients)
+				s.Mu.RUnlock()
+
+				now := time.Now()
+				diffBytes := currentBytes - lastBytes
+				lastBytes = currentBytes
+
+				// CurrentBitrate reflects what clients actually consume (egress), not the
+				// bursty upstream read-ahead. Averaged per client, smoothed with an EMA.
+				currentEgress := atomic.LoadInt64(&s.EgressBytes)
+				diffEgress := currentEgress - lastEgress
+				lastEgress = currentEgress
+				duration := now.Sub(lastCheck).Seconds()
+				if duration > 0 {
+					if nClients < 1 {
+						nClients = 1
+					}
+					egressRate := (float64(diffEgress) * 8) / (duration * 1000000 * float64(nClients))
 					s.Mu.Lock()
-					s.LastDataTime = time.Now()
-					s.CurrentBytesRead += int64(n)
-					
-					if firstChunk {
-						if s.CurrentBytesRead >= 32768 { // 32KB threshold to declare source as working
-							firstChunk = false
-							log.Printf("Source #%d (%s) works! Promoting to active stream for %s", idx, srcUrl, s.Key)
-							s.CurrentProcessStart = time.Now()
-						}
-					}
-
-					type clientCtx struct {
-						ch  chan []byte
-						ctx context.Context
-					}
-					var activeClients []clientCtx
-					for ch, ctx := range s.Clients {
-						activeClients = append(activeClients, clientCtx{ch: ch, ctx: ctx})
+					if s.CurrentBitrate <= 0 {
+						s.CurrentBitrate = egressRate
+					} else {
+						s.CurrentBitrate = 0.35*egressRate + 0.65*s.CurrentBitrate
 					}
 					s.Mu.Unlock()
-
-					// Send EVERY chunk to clients outside the lock.
-					// Use blocking send to provide natural backpressure so ffmpeg doesn't blast local MP4s at 1000x speed.
-					// Listen to ctx.Done() so we don't block forever if a client dies.
-					for _, c := range activeClients {
-						select {
-						case c.ch <- chunk:
-						case <-c.ctx.Done():
-							// Client disconnected, drop chunk to avoid hanging the producer
-						}
-					}
 				}
-				
-				if err != nil {
-					if err != io.EOF && err != io.ErrUnexpectedEOF && err != context.Canceled {
-						log.Printf("Source #%d [%s] died: %v", idx, s.Key, err)
-					}
+
+				// Freeze detection stays on upstream ingest: 25000 bytes in 2 seconds is 100 kbps
+				if diffBytes < 25000 {
+					lowDataTicks++
+				} else {
+					lowDataTicks = 0
+				}
+
+				if time.Since(lastDataTime) > DataTimeout || lowDataTicks > 30 { // kill after 60 seconds of < 100kbps
+					log.Printf("DataTimeout [%s]: Stream frozen/low bitrate, killing attempt.", s.Key)
+					recordUpstream(s.Key, srcUrl, "frozen", 0)
+					cancel()
 					break
 				}
-				
-				s.Mu.RLock()
-				active := s.Active
-				s.Mu.RUnlock()
-				if !active { break }
+				lastCheck = now
 			}
+		}(ctx)
 
-			if cmd != nil {
-				cancel()
-				cmd.Wait()
-			} else {
-				if closer, ok := stdoutReader.(io.ReadCloser); ok {
-					closer.Close()
-				}
-				cancel()
-			}
-			
-			// === DISCONNECT ALL CLIENTS ON SOURCE SWITCH ===
-			// By closing their channels, we force TVHeadend/VLC/IPTV players to seamlessly reconnect.
-			// This gives them the new source with a fresh PAT/PMT and a clean audio decoder start.
-			// CRITICAL: Only disconnect if we ACTUALLY sent data (!firstChunk).
-			// If firstChunk is still true, the source was dead on arrival, so we shouldn't punish waiting clients.
-			if !firstChunk {
+		buf := make([]byte, StreamBuffer)
+		firstChunk := true
+		upstreamDied := false
+
+		for {
+			n, err := io.ReadFull(stdoutReader, buf)
+			if n > 0 {
+				chunk := make([]byte, n)
+				copy(chunk, buf[:n])
+
 				s.Mu.Lock()
-				for ch := range s.Clients {
-					close(ch)
-					delete(s.Clients, ch)
+				s.LastDataTime = time.Now()
+				s.CurrentBytesRead += int64(n)
+
+				if firstChunk {
+					if s.CurrentBytesRead >= 32768 { // 32KB threshold to declare source as working
+						firstChunk = false
+						log.Printf("Source #%d (%s) works! Promoting to active stream for %s", idx, srcUrl, s.Key)
+						s.CurrentProcessStart = time.Now()
+						recordUpstream(s.Key, srcUrl, "ok", 0)
+					}
+				}
+
+				updateGopBuffer(s, chunk)
+
+				type clientCtx struct {
+					ch  chan []byte
+					ctx context.Context
+				}
+				var activeClients []clientCtx
+				for ch, ctx := range s.Clients {
+					activeClients = append(activeClients, clientCtx{ch: ch, ctx: ctx})
 				}
 				s.Mu.Unlock()
+
+				// Send EVERY chunk to clients outside the lock.
+				// Use blocking send to provide natural backpressure so ffmpeg doesn't blast local MP4s at 1000x speed.
+				// Listen to ctx.Done() so we don't block forever if a client dies.
+				for _, c := range activeClients {
+					select {
+					case c.ch <- chunk:
+					case <-c.ctx.Done():
+						// Client disconnected, drop chunk to avoid hanging the producer
+					}
+				}
 			}
-			
-			s.Mu.Lock()
-			s.CurrentProcessStart = time.Time{}
-			s.CurrentBytesRead = 0
-			s.Mu.Unlock()
-			
-			s.Mu.RLock()
-			if !s.Active {
-				s.Mu.RUnlock()
+
+			if err != nil {
+				upstreamDied = true
+				if err != io.EOF && err != io.ErrUnexpectedEOF && err != context.Canceled {
+					log.Printf("Source #%d [%s] died: %v", idx, s.Key, err)
+				}
 				break
 			}
+
+			s.Mu.RLock()
+			active := s.Active
 			s.Mu.RUnlock()
-			time.Sleep(1 * time.Second)
-			idx++
+			if !active {
+				break
+			}
 		}
+
+		if cmd != nil {
+			cancel()
+			waitErr := cmd.Wait()
+			if firstChunk {
+				if waitErr != nil {
+					log.Printf("Source #%d for %s exited before producing stream data: %v", idx, s.Key, waitErr)
+				} else {
+					log.Printf("Source #%d for %s ended before producing stream data", idx, s.Key)
+				}
+			}
+		} else {
+			if closer, ok := stdoutReader.(io.ReadCloser); ok {
+				closer.Close()
+			}
+			cancel()
+		}
+
+		// === DISCONNECT ALL CLIENTS ON SOURCE SWITCH ===
+		// By closing their channels, we force TVHeadend/VLC/IPTV players to seamlessly reconnect.
+		// This gives them the new source with a fresh PAT/PMT and a clean audio decoder start.
+		// CRITICAL: Only disconnect if we ACTUALLY sent data (!firstChunk).
+		// If firstChunk is still true, the source was dead on arrival, so we shouldn't punish waiting clients.
+		if !firstChunk {
+			s.Mu.RLock()
+			workedFor := time.Since(s.CurrentProcessStart)
+			s.Mu.RUnlock()
+			if upstreamDied {
+				recordUpstream(s.Key, srcUrl, "session_end", workedFor) // the source broke
+			} else {
+				recordUpstream(s.Key, srcUrl, "session_stop", workedFor) // everybody left, normal
+			}
+			s.Mu.Lock()
+			for ch := range s.Clients {
+				close(ch)
+				delete(s.Clients, ch)
+			}
+			s.Mu.Unlock()
+		}
+
+		s.Mu.Lock()
+		s.CurrentProcessStart = time.Time{}
+		s.CurrentBytesRead = 0
+		s.GopBuffer = nil
+		s.GopReady = false
+		s.Mu.Unlock()
+
+		s.Mu.RLock()
+		if !s.Active {
+			s.Mu.RUnlock()
+			break
+		}
+		s.Mu.RUnlock()
+		time.Sleep(1 * time.Second)
+		idx++
+	}
 
 	s.Mu.Lock()
 	if s.CancelFunc != nil {
@@ -396,9 +490,11 @@ func startProducer(s *Stream) {
 func cleanupStream(key string) {
 	streamsLock.Lock()
 	defer streamsLock.Unlock()
-	
+
 	s, exists := streams[key]
-	if !exists { return }
+	if !exists {
+		return
+	}
 
 	s.Mu.Lock()
 	defer s.Mu.Unlock()

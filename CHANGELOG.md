@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-24
+
+### Fixed
+- **Cached playlists leaked the wrong stream host:** the playlist cache was shared by callers that reach the proxy under different names. After the daily EPG maintenance (which asks via `127.0.0.1`) refreshed the cache, TVHeadend received loopback stream URLs, treated every channel as new, deleted and recreated whole networks and could crash while doing so. The host is now rewritten for each caller when a cached playlist is served.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added

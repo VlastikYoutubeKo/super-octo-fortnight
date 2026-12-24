@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,8 +42,12 @@ func setupM3URoutes(mux *http.ServeMux) {
 		if info, err := os.Stat(cacheFile); err == nil && r.URL.Query().Get("force") != "1" {
 			// An (almost) empty file is a failed generation, never a valid playlist.
 			if time.Since(info.ModTime()) < 12*time.Hour && info.Size() > 16 {
-				http.ServeFile(w, r, cacheFile)
-				return
+				if data, err := os.ReadFile(cacheFile); err == nil {
+					w.Header().Set("Content-Type", "audio/mpegurl")
+					w.Header().Set("Content-Disposition", `attachment; filename="bulk_playlist.m3u"`)
+					w.Write(withStreamHost(data, streamHost(r)))
+					return
+				}
 			}
 		}
 
@@ -54,10 +59,7 @@ func setupM3URoutes(mux *http.ServeMux) {
 			return
 		}
 
-		proxyHost := strings.Split(r.Host, ":")[0]
-		if proxyHost == "" {
-			proxyHost = "localhost"
-		}
+		proxyHost := streamHost(r)
 
 		epgUrl := r.URL.Query().Get("epg_url")
 		if epgUrl != "" {
@@ -475,4 +477,25 @@ func categoryMatchesCountry(name, cleanName, cc string) bool {
 		}
 	}
 	return false
+}
+
+// streamHost is the host name the caller used to reach us; stream URLs in the
+// playlist must point back to that same host.
+func streamHost(r *http.Request) string {
+	host := strings.Split(r.Host, ":")[0]
+	if host == "" {
+		host = "localhost"
+	}
+	return host
+}
+
+var streamURLRe = regexp.MustCompile(`(?m)^http://[^/:\s]+:` + strconv.Itoa(ProxyPort) + `/`)
+
+// withStreamHost rewrites the host of every stream URL in a cached playlist.
+// The cache is shared by callers that reach us under different names: the EPG
+// janitor uses 127.0.0.1, TVHeadend the public address. Serving one caller's
+// host to the other makes TVHeadend see every URL as new, delete and recreate
+// the whole network - and crash while doing so (2026-12-24).
+func withStreamHost(playlist []byte, host string) []byte {
+	return streamURLRe.ReplaceAllLiteral(playlist, []byte(fmt.Sprintf("http://%s:%d/", host, ProxyPort)))
 }

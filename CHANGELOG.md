@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-25
+
+### Fixed
+- **Recordings stuck at 0 kbps after a source dropout:** the proxy used to close its clients' connections when a source died, expecting them to reconnect. TVHeadend does not reconnect an IPTV input, so a recording got nothing until its scheduled end (and was still marked as completed). Connections now stay open across a source switch: null packets keep the input alive and the next source continues on packet boundaries.
+- **Recordings on a dead input after a proxy restart:** a new watchdog (`src/tvh_watchdog.go`) finds TVHeadend inputs that receive nothing and have no connection to the proxy, and restarts their mux. The recording continues in a second file. Needs the configured TVHeadend user to be an administrator.
+- **Placeholder video broke the connection after about a minute:** it was sent faster than real time, TVHeadend could not take it and the connection timed out. It now plays in real time, so the channel can return from the placeholder to the real source.
+
+### Changed
+- A source that worked and then sends nothing at all is replaced after 20 seconds instead of 60.
+- A channel that was already playing retries real sources for 45 seconds before the placeholder video is used.
+
 ## [1.6.1] - 2026-12-24
 
 ### Fixed

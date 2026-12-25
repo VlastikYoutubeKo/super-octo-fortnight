@@ -112,6 +112,8 @@ const (
 	StreamBuffer        = 5264 // 28 TS packets (188 bytes each)
 	BufferQueueSize     = 800  // ~4MB read-ahead per client (~15s@2Mbps); small to cut upstream over-fetch and keep ingest≈egress
 	DataTimeout         = 60 * time.Second
+	StallTimeout        = 20 * time.Second // a source that worked and then sends nothing at all is replaced
+	FallbackDelay       = 45 * time.Second // how long a playing channel retries real sources before the placeholder
 	CleanupDelay        = 30 * time.Second
 	StartupTimeout      = 30 * time.Second
 	SourceRetryInterval = 60 * time.Second
@@ -152,6 +154,7 @@ func main() {
 	go refreshChannelNamesLoop()
 
 	go monitorTVH()
+	go runTVHWatchdog()
 	go monitorSourceRecovery()
 	go monitorWebshareStats()
 	go monitorAccounts()

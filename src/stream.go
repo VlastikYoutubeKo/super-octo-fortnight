@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -90,6 +92,7 @@ func startProducer(s *Stream) {
 	log.Printf("Starting stable producer: %s", s.Key)
 
 	idx := 0
+	var lastGood time.Time // when a real source last delivered data; zero until one has
 	for {
 		s.Mu.RLock()
 		if !s.Active {
@@ -107,6 +110,14 @@ func startProducer(s *Stream) {
 		}
 		srcUrl := s.Urls[idx]
 		s.Mu.RUnlock()
+
+		// A channel that was playing gets a few more rounds over the real sources
+		// before the placeholder video ends up in somebody's recording.
+		if srcUrl == FallbackURL && !lastGood.IsZero() && time.Since(lastGood) < FallbackDelay {
+			time.Sleep(2 * time.Second)
+			idx = 0
+			continue
+		}
 
 		s.Mu.Lock()
 		s.CurrentUrlIdx = idx
@@ -166,7 +177,9 @@ func startProducer(s *Stream) {
 				cmdName = "ffmpeg"
 				if isFallback {
 					args = []string{"-hide_banner", "-loglevel", "warning"}
-					args = append(args, "-stream_loop", "-1")
+					// Real-time pace: TVHeadend reads at the speed of the stream's own clock, so
+					// a faster feed blocks until the write deadline drops the connection.
+					args = append(args, "-re", "-stream_loop", "-1")
 					srcUrl = filepath.Join(scriptDir, "fallback.mp4")
 				} else {
 					args = []string{"-hide_banner", "-loglevel", "warning", "-user_agent", ua}
@@ -298,6 +311,10 @@ func startProducer(s *Stream) {
 			stdoutReader = resp.Body
 		}
 
+		// Set while a chunk is being handed to clients: a slow client must not be
+		// mistaken for a stalled source.
+		var delivering atomic.Bool
+
 		// Monitoring goroutine
 		go func(checkCtx context.Context) {
 			lastBytes := int64(0)
@@ -349,7 +366,8 @@ func startProducer(s *Stream) {
 					lowDataTicks = 0
 				}
 
-				if time.Since(lastDataTime) > DataTimeout || lowDataTicks > 30 { // kill after 60 seconds of < 100kbps
+				stalled := !delivering.Load() && time.Since(lastDataTime) > StallTimeout
+				if stalled || time.Since(lastDataTime) > DataTimeout || lowDataTicks > 30 { // kill after 60 seconds of < 100kbps
 					log.Printf("DataTimeout [%s]: Stream frozen/low bitrate, killing attempt.", s.Key)
 					recordUpstream(s.Key, srcUrl, "frozen", 0)
 					cancel()
@@ -359,12 +377,18 @@ func startProducer(s *Stream) {
 			}
 		}(ctx)
 
+		// Chunks must stay on packet boundaries: they may continue a client's
+		// stream that an earlier source started.
+		stdoutBody := stdoutReader
+		stdoutReader = alignTS(stdoutReader)
+
 		buf := make([]byte, StreamBuffer)
 		firstChunk := true
 		upstreamDied := false
 
 		for {
 			n, err := io.ReadFull(stdoutReader, buf)
+			n -= n % tsPacketSize // a source that dies mid-packet must not shift the next one
 			if n > 0 {
 				chunk := make([]byte, n)
 				copy(chunk, buf[:n])
@@ -372,6 +396,9 @@ func startProducer(s *Stream) {
 				s.Mu.Lock()
 				s.LastDataTime = time.Now()
 				s.CurrentBytesRead += int64(n)
+				if !s.OnFallback {
+					lastGood = s.LastDataTime
+				}
 
 				if firstChunk {
 					if s.CurrentBytesRead >= 32768 { // 32KB threshold to declare source as working
@@ -397,6 +424,7 @@ func startProducer(s *Stream) {
 				// Send EVERY chunk to clients outside the lock.
 				// Use blocking send to provide natural backpressure so ffmpeg doesn't blast local MP4s at 1000x speed.
 				// Listen to ctx.Done() so we don't block forever if a client dies.
+				delivering.Store(true)
 				for _, c := range activeClients {
 					select {
 					case c.ch <- chunk:
@@ -404,6 +432,10 @@ func startProducer(s *Stream) {
 						// Client disconnected, drop chunk to avoid hanging the producer
 					}
 				}
+				s.Mu.Lock()
+				s.LastDataTime = time.Now()
+				s.Mu.Unlock()
+				delivering.Store(false)
 			}
 
 			if err != nil {
@@ -433,17 +465,17 @@ func startProducer(s *Stream) {
 				}
 			}
 		} else {
-			if closer, ok := stdoutReader.(io.ReadCloser); ok {
+			if closer, ok := stdoutBody.(io.ReadCloser); ok {
 				closer.Close()
 			}
 			cancel()
 		}
 
-		// === DISCONNECT ALL CLIENTS ON SOURCE SWITCH ===
-		// By closing their channels, we force TVHeadend/VLC/IPTV players to seamlessly reconnect.
-		// This gives them the new source with a fresh PAT/PMT and a clean audio decoder start.
-		// CRITICAL: Only disconnect if we ACTUALLY sent data (!firstChunk).
-		// If firstChunk is still true, the source was dead on arrival, so we shouldn't punish waiting clients.
+		// === CLIENTS STAY CONNECTED ACROSS A SOURCE SWITCH ===
+		// TVHeadend does not reconnect an IPTV input whose HTTP connection was closed:
+		// a recording then sat at 0 kbps until its scheduled end. The connection is kept
+		// open (null packets in the meantime, see handleProxy) and the next source
+		// simply continues in it.
 		if !firstChunk {
 			s.Mu.RLock()
 			workedFor := time.Since(s.CurrentProcessStart)
@@ -453,12 +485,6 @@ func startProducer(s *Stream) {
 			} else {
 				recordUpstream(s.Key, srcUrl, "session_stop", workedFor) // everybody left, normal
 			}
-			s.Mu.Lock()
-			for ch := range s.Clients {
-				close(ch)
-				delete(s.Clients, ch)
-			}
-			s.Mu.Unlock()
 		}
 
 		s.Mu.Lock()
@@ -510,3 +536,29 @@ func cleanupStream(key string) {
 	delete(streams, key)
 	log.Printf("Stream ended and cleaned up: %s", key)
 }
+
+const tsPacketSize = 188
+
+// alignTS returns a reader that starts on an MPEG-TS packet boundary. Input that
+// does not look like MPEG-TS is passed through unchanged.
+func alignTS(r io.Reader) io.Reader {
+	br := bufio.NewReaderSize(r, 8*tsPacketSize)
+	head, _ := br.Peek(4 * tsPacketSize)
+	for off := 0; off < tsPacketSize && off+3*tsPacketSize < len(head); off++ {
+		if head[off] == 0x47 && head[off+tsPacketSize] == 0x47 && head[off+2*tsPacketSize] == 0x47 && head[off+3*tsPacketSize] == 0x47 {
+			_, _ = br.Discard(off)
+			break
+		}
+	}
+	return br
+}
+
+// tsNullPackets is MPEG-TS stuffing (PID 0x1FFF): receivers ignore it, but it
+// keeps their input from timing out while the proxy looks for another source.
+var tsNullPackets = func() []byte {
+	b := bytes.Repeat([]byte{0xFF}, 7*tsPacketSize)
+	for i := 0; i < len(b); i += tsPacketSize {
+		copy(b[i:], []byte{0x47, 0x1F, 0xFF, 0x10})
+	}
+	return b
+}()

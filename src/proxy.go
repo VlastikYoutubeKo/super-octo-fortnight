@@ -307,8 +307,19 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			atomic.AddInt64(&s.EgressBytes, int64(len(chunk)))
-		case <-time.After(120 * time.Second):
-			return
+		case <-time.After(time.Second):
+			// The source is gone or being replaced. Keep the connection alive;
+			// a dead client is noticed by the failing write.
+			s.Mu.RLock()
+			active := s.Active
+			s.Mu.RUnlock()
+			if !active {
+				return
+			}
+			conn.SetWriteDeadline(time.Now().Add(60 * time.Second))
+			if _, err := conn.Write(tsNullPackets); err != nil {
+				return
+			}
 		}
 	}
 }
